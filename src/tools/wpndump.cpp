@@ -44,7 +44,8 @@ static void read_wt(buf_rdr& rdr)
   wt.unknown_2E = rdr.get8();            /* 0x2E: 05 in all three */
   rdr.read(wt.unknown_2F, sizeof(wt.unknown_2F));
   wt.ammo_count = rdr.get16le();            /* 0x38 */
-  wt.ammo_list_offset = rdr.get16le();      /* 0x3A: from start of file, header included */
+  //
+  uint16_t ammo_list_offset = rdr.get16le();      /* 0x3A: from start of file, header included */
 
   printf("  { .fire_msg = \"%s\", .unknown_14 = %d, "
       ".unknown_15 = %d, .unknown_16 = %d,\n    .unknown_17 = %d, .flags = %d, "
@@ -76,8 +77,38 @@ static void read_wt(buf_rdr& rdr)
     }
   }
   printf(" },\n");
-  printf("    .ammo_count = %d, .ammo_list_offset = 0x%04X\n", wt.ammo_count, wt.ammo_list_offset);
+  printf("    .ammo_count = %d, .ammo_list_entry = entry_%04X\n", wt.ammo_count, ammo_list_offset);
   printf("  },\n");
+}
+
+static void read_ae(buf_rdr& rdr)
+{
+  struct ammo_entry ae;
+
+  printf("// offset: 0x%04X\n", (unsigned int)rdr.offset());
+  printf("static struct ammo_entry entry_%04X {\n", (unsigned int)rdr.offset());
+
+  rdr.read(ae.hit_chance, sizeof(ae.hit_chance));
+  ae.damage_min = rdr.get16le();
+  ae.damage_max = rdr.get16le();
+  ae.ammo_item_id = rdr.get8();
+  ae.clip_size = rdr.get8();
+  ae.unknown_10 = rdr.get8();
+  ae.unknown_11 = rdr.get8();
+
+  printf("  .hit_chance = { ");
+  for (size_t i = 0; i < sizeof(ae.hit_chance); i++) {
+    if (i > 0) {
+      printf(", %d", ae.hit_chance[i]);
+    } else {
+      printf("%d", ae.hit_chance[i]);
+    }
+  }
+  printf(" },\n");
+  printf("  .damage_min = %d, .damage_max = %d,\n", ae.damage_min, ae.damage_max);
+  printf("  .ammo_item_id = %d, // %s\n", ae.ammo_item_id, get_item_def(ae.ammo_item_id)->name);
+  printf("  .clip_size = %d, .unknown_10 = %d, .unknown_11 = %d\n", ae.clip_size, ae.unknown_10, ae.unknown_11);
+  printf("};\n");
 }
 
 // This program explores the WEAPONS file
@@ -90,7 +121,12 @@ static void read_weapon_data()
   for (uint16_t i = 0; i < num_weapons; i++) {
     read_wt(rdr);
   }
-  hexdump(rdr.cursor(), 9);
+
+  // Read Ammo entries (until end of file?)
+  for (uint16_t i = 0; i < 39; i++) {
+    read_ae(rdr);
+  }
+//  hexdump(rdr.cursor(), 9);
 }
 
 int main(int argc, char *argv[])

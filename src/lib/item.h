@@ -42,6 +42,17 @@ struct item_def {
   uint8_t effect_type;   // 0x17
 };
 
+// Ammo entry is 0x12 bytes
+struct ammo_entry {
+  uint8_t  hit_chance[10];        /* 0x00: guess, per range band (%) */
+  uint16_t damage_min;            /* 0x0A: guess */
+  uint16_t damage_max;            /* 0x0C: guess */
+  uint8_t  ammo_item_id;          /* 0x0E: item_id of the ammo item */
+  uint8_t  clip_size;             /* 0x0F: magazine capacity */
+  uint8_t  unknown_10;            /* 0x10: 1 or 2 */
+  uint8_t  unknown_11;            /* 0x11: 0 */
+};
+
 // Weapon type is 60 bytes, but mostly unknown.
 struct weapon_type {
   char     fire_msg[20];          /* 0x00: "pops a shot at", ... NUL-terminated */
@@ -59,8 +70,8 @@ struct weapon_type {
   uint8_t  unknown_23[11];
   uint8_t  unknown_2E;            /* 0x2E: 05 in all three */
   uint8_t  unknown_2F[9];
-  uint16_t ammo_count;            /* 0x38 */
-  uint16_t ammo_list_offset;      /* 0x3A: from start of file, header included */
+  uint16_t ammo_count;            /* 0x38 - Size of list below */
+  struct ammo_entry *ammo_list_entry[5];  /* 0x3A - List of ammo entries, not all 5 slots are used. */
 };
 
 const struct item_def *get_item_def(int item_id);
