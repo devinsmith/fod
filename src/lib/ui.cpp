@@ -40,6 +40,9 @@ static uint16_t word_0CCC = 0;
 static struct ui_unknown2 *ptr_0CCE = &data_074F;
 static struct ui_unknown2 *ptr_0CD0 = &data_074F;
 
+// KEH: DSEG:0x00E8
+bool compact_borders;
+
 // KEH DSEG:0xBEE6
 uint16_t word_BEE6 = 0;
 
@@ -106,6 +109,11 @@ struct ui_region full_screen_region = {
   NULL
 };
 
+// KEH: DSEG:0x1A6E
+static struct ui_rect rect_1A6E = {
+  4, 8, 0x98, 0x60
+};
+
 // KEH: DSEG:0x1AF4
 static struct ui_region party_region = {
   0x01, // Initial X cursor position
@@ -117,6 +125,21 @@ static struct ui_region party_region = {
   { 0x04, 0x9C, 0x98, 0x28 }, // ui rect
   0x08,
   NULL,
+  0x00,
+  NULL
+};
+
+// KEH: DSEG:0x1BD4
+static struct ui_region region_1BD4 = {
+  0x00, // Initial X cursor position
+  0x0E, // Initial Y cursor position
+  0x27, // Max X cursor position
+  0x11, // Max Y cursor position
+  0x00, // Cursor index x
+  0x0E, // Cursor index y
+  { 0x00, 0x70, 0xA0, 0x20 }, // ui rect
+  0x00,
+  draw_borders_4,
   0x00,
   NULL
 };
@@ -582,6 +605,51 @@ void ui_active_region_clear()
   ui_rect_clear(si);
 }
 
+// KEH: seg000:0xDAF0
+static void sub_DAF0()
+{
+  // 0x18F3
+  const uint8_t str0[] = {
+    7, 1, 0xAD, 0x82,
+    0x82, 0xB3, 0xB6, 0xB7, 0xB8,
+    0x82, 0x8A, 0x8A, 0x8A, 0x82,
+    0xFF
+  };
+
+  const uint8_t str1[] = {
+    0x20, 1, 0xAE, 0xAE,
+    0xAE, 0xAE, 0xAE, 0xAE, 0xAE,
+    0xAB, 0xAF, 0x82, 0x82, 0xB9,
+    0xFF
+  };
+
+  ui_print_border_chr_vr(str0);
+  ui_print_border_chr_vr(str1);
+}
+
+// KEH: seg000:0xDAFF
+static void sub_DAFF()
+{
+  // 0x1911
+  const uint8_t str0[] = {
+    0x0D, 0x01, 0xAD, 0x82,
+    0x82, 0xB3, 0xB6, 0xB7, 0xB8,
+    0x82, 0x8A, 0x8A, 0x8A, 0x82,
+    0xFF
+  };
+
+  // 0x1920
+  const uint8_t str1[] = {
+    0x1A, 0x01, 0xAE, 0xAE,
+    0xAE, 0xAE, 0xAE, 0xAE, 0xAE,
+    0xAB, 0xAF, 0x82, 0x82, 0xB9,
+    0xFF
+  };
+
+  ui_print_border_chr_vr(str0);
+  ui_print_border_chr_vr(str1);
+}
+
 #define LIST_PAGE_SIZE 8
 
 // KEH: seg000:15CB
@@ -611,6 +679,10 @@ int ui_draw_scroll_list_page(void *ud,
 
   for (i = 0; i < items_shown; i++) {
     cb(i + 1, scroll_offset + i, ud);
+  }
+
+  if (compact_borders) {
+    sub_DAF0();
   }
 
   if (refresh) {
@@ -1460,6 +1532,31 @@ void draw_borders_0()
   draw_borders(0);
 }
 
+// KEH: DSEG:0x192F -- positioned string: [x][y][cells...][0xFF]; 0x00 = blank cell
+static const uint8_t weapon_header_str[] = {
+  17, 18,
+  'A','C',            0,
+  'A','M','M',        0,
+  'M','A','X',        0,
+  'C','O','N',        0,
+  'W','E','A','P','O','N',
+  0xFF
+};
+
+// KEH: seg000:0xDAB7
+void draw_borders_4()
+{
+  draw_borders(4000);
+  ui_print_positioned_str(weapon_header_str);
+}
+
+// KEH: seg000:0xDAC5
+void draw_borders_3()
+{
+  draw_borders(3000);
+  ui_print_positioned_str(weapon_header_str);
+}
+
 // KEH: seg000:0x711E
 void ui_party_refresh()
 {
@@ -1530,6 +1627,41 @@ void sub_B2F0(const char *msg, int arg2, int y_pos)
   ui_region_refresh_active();
 
   ui_region_set_active(saved_region, false);
+}
+
+// KEH: seg000:0x4788
+static void sub_4788(void)
+{
+  int16_t i;
+
+  for (i = 0; i < 3; i++) {
+    ui_region_set_active(g_anim_entry[i].region, 0);
+    ui_region_print_centered_str(npc_names[i], 11);
+  }
+
+  ui_region_set_active(&region_1BD4, false);
+}
+
+// KEH: seg000:0x47D8
+// Refreshes the screen?
+void sub_47D8(bool refresh_now, bool extra)
+{
+  if (extra) {
+    sub_8880(1);
+  }
+
+  sub_DAFF();
+  anim_update(true);
+
+  sub_4788();
+
+  if (refresh_now) {
+    ui_region_refresh(&rect_1A6E);
+  } else {
+    ui_region_queue_rect(&rect_1A6E);
+  }
+
+  ui_region_set_active(&region_1BD4, 0);
 }
 
 // KEH: seg000:0xB3DF

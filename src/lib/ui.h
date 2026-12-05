@@ -81,6 +81,7 @@ extern struct ui_region message_region;
 extern struct ui_region region_1CD0;
 extern bool do_expand;
 extern bool bool_DAE6;
+extern bool compact_borders;
 
 void ui_region_newline_or_scroll();
 void ui_region_queue_rect(const struct ui_rect *input);
@@ -127,7 +128,12 @@ void redraw_map_view(void);
 // Clears out an area on the scratch buffer by setting
 // the contents to black (0).
 void ui_rect_clear(const struct ui_rect *r);
+
+// Draw the different borders (there are 5)
 void draw_borders_0();
+void draw_borders_3();
+void draw_borders_4();
+
 void draw_borders(int offset);
 void draw_day_time();
 void ui_refresh_all(void);
@@ -138,6 +144,7 @@ void ui_party_refresh();
 uint16_t ui_get_sprite_overlay(int lookup);
 void ui_set_sprite_overlay(int idx, uint16_t val);
 void sub_B3DF(int arg);
+void sub_47D8(bool refresh_now, bool extra);
 
 #ifdef __cplusplus
 }

@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "anim.h"
 #include "cmdmenu.h"
 #include "cursor.h"
 #include "game.h"
@@ -183,15 +184,74 @@ struct cmd_menu {
   int result;
 };
 
+static void ammo_menu_row(uint16_t row_number, uint16_t item_index, void *ud)
+{
+  char buf[40];
+  player_rec *p = static_cast<struct player_rec *>(ud);
+
+  uint16_t slot = item_entry_table[item_index];
+  const struct item_def *def = get_item_def(p->items[slot].item_id);
+
+  snprintf(buf, sizeof(buf), "%1d> %-17.17s", row_number, def->name);
+  ui_region_print_str(buf, 0, row_number + 1);
+}
+
+#define SELECT_AMMO_NONE      (-2)      /* 0xFFFE: nothing in inventory fits */
+#define SELECT_AMMO_CANCELLED (-1)      /* 0xFFFF: menu dismissed */
+
 // KEH: seg000:0x1D6A
 static int select_ammo(int player_idx, uint16_t item_slot, struct ui_region *region, bool flag)
 {
   player_rec *p = &g_game_state.players[player_idx];
   uint8_t item_id = p->items[item_slot].item_id;
   const struct item_def *weapon_def = get_item_def(item_id);
+  const struct weapon_type *wt = get_weapon_type(weapon_def->weapon_type);
+  int n_found = 0;
 
   printf("%s: unimplemented Selecting ammo for: %s\n", __func__, weapon_def->name);
-  return 0;
+
+  // For each ammo type that a weapon accepts, offer the first matching inventory item
+  for (uint16_t ac = 0; ac < wt->ammo_count; ac++) {
+    struct ammo_entry *ae = wt->ammo_list_entry[ac];
+
+    for (uint16_t i = 0; i < p->inventory_count; i++) {
+      if (ae->ammo_item_id == p->items[i].item_id) {
+        p->items[i].ammo_type = (uint8_t)ac;
+        p->items[i].ammo_count = ae->clip_size;
+        item_entry_table[n_found++] = i;
+        break;
+      }
+    }
+  }
+
+  if (n_found <= 0) {
+    return SELECT_AMMO_NONE;
+  }
+
+  if (n_found == 1) {
+    return item_entry_table[0]; // Only one candidate, skip the menu
+  }
+
+  if (active_region != region) {
+    ui_region_set_active(region, true);
+  } else {
+    ui_active_region_clear();
+  }
+
+  if (flag) {
+    sub_2A34(true);
+  }
+
+  uint16_t sel_state = 0;
+
+  int choice = ui_scroll_list_menu(p, n_found, &sel_state, "Load Which Ammo?", ammo_menu_row, false);
+
+  if (flag) {
+    sub_2A34(false);
+    sub_47D8(true, false);
+  }
+
+  return (choice < 0) ? SELECT_AMMO_CANCELLED : item_entry_table[choice];
 }
 
 // KEH: seg000:0x1FA6
@@ -504,9 +564,15 @@ static uint8_t inventory_action_menu(uint16_t player_idx, uint16_t item_slot,
       }
 
       ammo_choice = select_ammo(player_idx, item_slot, active_region, 0);
-
-
-
+      if (ammo_choice >= 0) {
+        player->items[item_slot].ammo_type = player->items[ammo_choice].ammo_type;
+        player->items[item_slot].ammo_count = player->items[ammo_choice].ammo_count;
+        inv_remove_or_set_item(player_idx, ammo_choice, 0xFF);
+      } else if (ammo_choice == -2) {
+        ui_display_msg_pos("You have no ammo for\rthis Weapon.", 0, 1);
+      }
+      return 0;
+      break;
     }
   }
 

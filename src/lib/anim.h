@@ -19,8 +19,7 @@
 #ifndef ANIM_H
 #define ANIM_H
 
-#include <stdbool.h>
-#include <stdint.h>
+#include <cstdint>
 
 #include "ui.h"
 
@@ -41,7 +40,9 @@ extern unsigned char level_ani_bytes[];
 extern struct ui_region region_1CEC;
 extern struct anim_entry g_anim_entry[];
 
+void sub_2A34(bool compact);
 void sub_B360(int stat, const char *entry);
 void anim_update(bool force);
+void sub_8880(int stat);
 
 #endif /* ANIM_H */

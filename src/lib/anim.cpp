@@ -121,8 +121,6 @@ uint8_t  *g_anim_buf[ANIM_SLOTS];
 // KEH: DSEG: 0xBEC2
 struct anim_entry g_anim_entry[ANIM_SLOTS];
 
-static void sub_DAC5();
-
 // KEH: DSEG:0x1CEC
 struct ui_region region_1CEC = {
   0x00,
@@ -133,32 +131,35 @@ struct ui_region region_1CEC = {
   0x0E,
   { 0x00, 0x70, 0xA0, 0x20 }, // rect offset 0x0C-0x12
   0x00,
-  sub_DAC5,
+  draw_borders_3,
   0x00,
   NULL
 };
 
-// KEH: DSEG:0x192F -- positioned string: [x][y][cells...][0xFF]; 0x00 = blank cell
-static const uint8_t weapon_header_str[] = {
-  17, 18,
-  'A','C',            0,
-  'A','M','M',        0,
-  'M','A','X',        0,
-  'C','O','N',        0,
-  'W','E','A','P','O','N',
-  0xFF
-};
-
-
-static void sub_DAC5()
+// KEH: seg000:0x2A34
+void sub_2A34(bool compact)
 {
-  draw_borders(3000);
-  ui_print_positioned_str(weapon_header_str);
+  uint16_t width = compact ? 0x18 : 0x30;
+
+  region_1C0C.rect.width = width;
+  region_1C44.rect.width = width;
+  region_1C44.rect.x_pos = compact ? 0x84 : 0x6C;
+
+  compact_borders = compact;
+
+  /* Find the first anim entry whose first word is 0x1C28 and hide it while
+     compact, show it otherwise. Only the first match is handled (the code
+     falls out of the loop after the store). */
+  for (int16_t i = 0; i < word_BEE6; i++) {
+    if (g_anim_entry[i].region == &region_1C28) {
+      g_anim_entry[i].active = (compact == false);
+      break;
+    }
+  }
 }
 
-
 // KEH: seg000:0x8880
-static void sub_8880(int stat)
+void sub_8880(int stat)
 {
   int bias = 0;
   int slot_free[ANIM_SLOTS];          /* var_8  (1 = free)               */

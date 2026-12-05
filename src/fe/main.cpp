@@ -292,9 +292,6 @@ unsigned char *arch_offset;
 // KEH DSEG:0xBEE8
 static uint16_t word_BEE8 = 0;
 
-// KEH DSEG:0x1D126
-static uint16_t word_1D126 = 0;
-
 // KEH DSEG:0xCFC4
 static uint16_t word_CFC4 = 0;
 
@@ -304,9 +301,6 @@ static uint32_t dword_1EC04 = 0;
 static uint8_t byte_1E4BE = 0;
 // KEH DSEG:0x1F01A
 static uint16_t word_1F01A = 0;
-
-// KEH DSEG:0x1E41A - base offset for item table lookups
-static uint16_t word_1E41A = 0;
 
 // KEH DSEG:0x2518 - table of pointers to player/entity data (indexed by player num)
 static uint16_t player_data_table[6];
@@ -2306,9 +2300,6 @@ static void sub_39FE(int arg1, int arg2)
 
   // KEH: seg000:284B-2852 - refresh screen
   ui_region_refresh(&whole_screen);
-
-  // KEH: seg000:2855-2897 - Initialize loop variables
-  word_1D126 = 0;
 
   // Initialize 3-element array to 0xFFFF
   // KEH: seg000:2860-2872
