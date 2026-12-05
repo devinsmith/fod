@@ -208,8 +208,6 @@ static int select_ammo(int player_idx, uint16_t item_slot, struct ui_region *reg
   const struct weapon_type *wt = get_weapon_type(weapon_def->weapon_type);
   int n_found = 0;
 
-  printf("%s: unimplemented Selecting ammo for: %s\n", __func__, weapon_def->name);
-
   // For each ammo type that a weapon accepts, offer the first matching inventory item
   for (uint16_t ac = 0; ac < wt->ammo_count; ac++) {
     struct ammo_entry *ae = wt->ammo_list_entry[ac];
