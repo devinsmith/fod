@@ -131,6 +131,8 @@ static const uint8_t map_ids[] = {
   1, 1, 2
 };
 
+extern uint16_t word_BEE6; // Move this to header?
+
 // KEH: DSEG: 0xCDAC
 static const char *level_phys_label = NULL;
 
@@ -261,6 +263,18 @@ static unsigned char *scratch_01; // DSEG:0x029A
 static unsigned char *scratch_02; // DSEG:0x0292
 static unsigned char *scratch_03; // DSEG:0x0296
 
+// KEH:DSEG:0x0F56
+// Mutation 'm' lowers attributes[m] by 2.
+// So mutation '0', lowers Dexterity by 2, and so on.
+static const uint8_t mutation_attr[6] = {
+  ATTR_DEXTERITY,
+  ATTR_INTELLIGENCE,
+  ATTR_WILLPOWER,
+  ATTR_APTITUDE,
+  ATTR_LUCK,
+  ATTR_STRENGTH
+};
+
 // DSEG:0x2310
 static struct ui_region *ptr_2310;
 
@@ -293,7 +307,7 @@ unsigned char *arch_offset;
 static uint16_t word_BEE8 = 0;
 
 // KEH DSEG:0xCFC4
-static uint16_t word_CFC4 = 0;
+static uint16_t game_ticks = 0;
 
 // KEH DSEG:0x1EC04
 static uint32_t dword_1EC04 = 0;
@@ -306,8 +320,6 @@ static uint16_t word_1F01A = 0;
 static uint16_t player_data_table[6];
 // KEH DSEG:0x1ACE - table of encounter sprite/layout values
 static uint16_t table_1ACE[6];
-// KEH DSEG:0x3240 - table mapping encounter result to dword_1EC1A index
-static uint16_t table_3240[100];
 
 // KEH DSEG:0xD9E6 - sprintf buffer (probably not actually 256 bytes) but
 // it isn't clear what the actual size was.
@@ -335,13 +347,12 @@ static void sub_113F(int arg0);
 static void sub_92D5(void);
 static void sub_2B70(int arg0);
 static void sub_2B93(int arg0);
-static void sub_109D(int arg0);
 static void sub_8FFA(unsigned char *entity_ptr, int val);
-static void sub_7854(void);
 static void sub_1766(void);
 static void sub_E674(void);
 static void sub_10720(void);
 static void sub_8827(void);
+static void hourly_mutation_check(void);
 static void print_movement_msg(int msg_index);
 static int sub_54D6(void);
 static void sub_EF7(void);
@@ -1553,7 +1564,7 @@ static void sub_12E9(void)
   sub_113F(0);
 
   if (word_BEE8 > 0) {
-    if ((word_CFC4 % word_BEE8) == 0) {
+    if ((game_ticks % word_BEE8) == 0) {
       sub_92D5();
     }
   }
@@ -1563,7 +1574,7 @@ static void sub_12E9(void)
 }
 
 // seg000:0x54D6
-// Sums attribute[10] from living (condition > 0) party members,
+// Sums unknown_22 from living (condition > 0) party members,
 // divides by 5, with a minimum result of 1.
 static int sub_54D6(void)
 {
@@ -1571,7 +1582,7 @@ static int sub_54D6(void)
 
   for (int i = 0; i < g_game_state.party_size; i++) {
     if ((int16_t)g_game_state.players[i].condition > 0) {
-      sum += g_game_state.players[i].attributes[10];
+      sum += g_game_state.players[i].unknown_22;
     }
   }
 
@@ -1821,7 +1832,7 @@ static void sub_7FA8(int x, int y)
       bool used_up = false;
 
       // Positive result: look up item/treasure index
-      entry_idx = table_3240[sel]; // XXX: check item_entry_table
+      entry_idx = item_entry_table[sel]; // XXX: check item_entry_table
       entry = &((struct loot_entry *)loot_data)[entry_idx];
 
       if (entry->item_id == 1) {
@@ -1884,6 +1895,52 @@ static void sub_7FA8(int x, int y)
   }
 }
 
+// KEH: seg000:0x109D
+// Advances the game clock by a number of minutes. Also increments the game
+// ticks. When arg0 == 0, redraws the date/time UI and calls
+// sub_7854 if the hour changed.
+static void advance_game_clock(bool combat)
+{
+  uint8_t minute_inc;
+
+  if (combat) {
+    minute_inc = 1;
+  } else {
+    minute_inc = level_map->minute_inc;
+  }
+
+  game_ticks++;
+
+  uint8_t old_hour = g_game_state.hour;
+
+  // Add fractional minutes to accumulator
+  g_game_state.minute += minute_inc % 60;
+
+  // Compute hours to add (from increment + overflow from minute accumulator)
+  uint8_t hours_to_add = minute_inc / 60;
+  hours_to_add += g_game_state.minute / 60;
+
+  // Total hours, wrap at 24
+  uint8_t total_hours = old_hour + hours_to_add;
+  g_game_state.hour = total_hours % 24;
+
+  // Normalize minute accumulator to 0-59
+  g_game_state.minute = g_game_state.minute % 60;
+
+  // Check if the hour wrapped (old hour was later in the day)
+  if (old_hour > g_game_state.hour) {
+    g_game_state.day_of_week = (g_game_state.day_of_week + 1) % 7;
+  }
+
+  if (!combat) {
+    draw_day_time();
+    ui_region_refresh(&datetime_region.rect);
+    if (old_hour != g_game_state.hour) {
+      hourly_mutation_check();
+    }
+  }
+}
+
 // KEH: seg000:0x113F
 // Processes encounter entities: handles special effects, health regeneration,
 // death/respawn, and counts living entities. Loops until at least one entity
@@ -1913,7 +1970,7 @@ static void sub_113F(int arg0)
   // KEH: 0x12DB (do/while ?)
   while (var_4 == 0) {
     // KEH: 0x1176
-    sub_109D(arg0);
+    advance_game_clock(arg0);
 
     var_8 = 0;
 
@@ -1932,9 +1989,9 @@ static void sub_113F(int arg0)
             // Compute offset into hds_bytes: var_C * 0x16 + 0x3EC
             uint16_t hds_offset = var_C * 0x16 + 0x3EC;
 
-            // divisibility check: word_CFC4 % (hds_bytes[hds_offset] * var_2)
+            // divisibility check: game_ticks % (hds_bytes[hds_offset] * var_2)
             uint16_t divisor = (uint16_t)hds_bytes[hds_offset] * var_2;
-            if (divisor != 0 && (word_CFC4 % divisor) == 0) {
+            if (divisor != 0 && (game_ticks % divisor) == 0) {
               uint16_t hds_val = hds_bytes[hds_offset + 1];
               sub_8FFA(entity, hds_val);
             }
@@ -1945,8 +2002,8 @@ static void sub_113F(int arg0)
       }
 
       // KEH: 0x1294
-      // --- Health processing (only when word_CFC4 is divisible by var_10) ---
-      if ((word_CFC4 % var_10) == 0) {
+      // --- Health processing (only when game_ticks is divisible by var_10) ---
+      if ((game_ticks % var_10) == 0) {
         printf("%s: health? unimplemented 0x1294\n", __func__);
 #if 0
         // 0x12AE
@@ -2019,51 +2076,6 @@ static void sub_92D5(void)
   printf("%s: unimplemented\n", __func__);
 }
 
-// KEH: seg000:0x109D
-// Advances the game clock by a number of minutes. Also increments the frame
-// counter (word_CFC4). When arg0 == 0, redraws the date/time UI and calls
-// sub_7854 if the hour changed.
-static void sub_109D(int arg0)
-{
-  uint8_t minute_inc;
-
-  if (arg0 != 0) {
-    minute_inc = 1;
-  } else {
-    minute_inc = level_map->minute_inc;
-  }
-
-  word_CFC4++;
-
-  uint8_t old_hour = g_game_state.hour;
-
-  // Add fractional minutes to accumulator
-  g_game_state.minute += minute_inc % 60;
-
-  // Compute hours to add (from increment + overflow from minute accumulator)
-  uint8_t hours_to_add = minute_inc / 60;
-  hours_to_add += g_game_state.minute / 60;
-
-  // Total hours, wrap at 24
-  uint8_t total_hours = old_hour + hours_to_add;
-  g_game_state.hour = total_hours % 24;
-
-  // Normalize minute accumulator to 0-59
-  g_game_state.minute = g_game_state.minute % 60;
-
-  // Check if the hour wrapped (old hour was later in the day)
-  if (old_hour > g_game_state.hour) {
-    g_game_state.day_of_week = (g_game_state.day_of_week + 1) % 7;
-  }
-
-  if (arg0 == 0) {
-    draw_day_time();
-    ui_region_refresh(&datetime_region.rect);
-    if (old_hour != g_game_state.hour) {
-      sub_7854();
-    }
-  }
-}
 
 // KEH: seg000:0x8FFA
 static void sub_8FFA(unsigned char *entity_ptr, int val)
@@ -2072,10 +2084,116 @@ static void sub_8FFA(unsigned char *entity_ptr, int val)
          (void *)entity_ptr, val);
 }
 
-// KEH: seg000:0x7854
-static void sub_7854(void)
+static void bump_random_skill(struct player_rec *p)
 {
-  printf("%s: unimplemented\n", __func__);
+  const uint8_t mutation_skill_tbl[4]  = {
+    SKILL_CHAMELEON,
+    SKILL_SHRIEK,
+    SKILL_STUN,
+    SKILL_CAMOUFLAGE
+  };
+
+  uint8_t *s = &p->skills[mutation_skill_tbl[game_random_range(0, 3)]];
+  if (*s < 99) (*s)++;
+}
+
+// KEH: seg000:0x7854
+static void hourly_mutation_check(void)
+{
+  struct ui_region *saved_region = active_region;
+  uint16_t n = 0;
+  char msg_buf[128];
+
+  for (int i = 0; i < g_game_state.party_size; i++) {
+    player_rec *p = &g_game_state.players[i];
+    if (get_player_condition_status(p) == 5) continue; // critical, dead?
+
+    if (p->unknown_57) p->unknown_57--;
+
+    bool relief_ended = false;
+    if (p->relief_hours > 0) {
+      p->relief_hours--;
+      relief_ended = (p->relief_hours == 0);
+    }
+
+    if (relief_ended ||
+        ((p->pending_mutation || p->mutations) &&
+         p->mutation_free_until_day == g_game_state.day_of_week &&
+         p->mutation_free_until_hour == g_game_state.hour)) {
+      item_entry_table[n++] = i;
+    }
+  }
+
+  // Number of players mutating
+  if (n == 0) {
+    return;
+  }
+
+  ui_region_set_active(bool_DAE6 ? &region_1CD0 : &popup_region, true);
+
+  for (uint16_t k = 0; k < n; k++) {
+    bool acting_up = false;
+
+    ui_active_region_clear();
+    player_rec *p = &g_game_state.players[item_entry_table[k]];
+
+
+    if (p->pending_mutation == 0) {
+      acting_up = true;
+    } else {
+      uint8_t m = p->pending_mutation - 1;
+      uint8_t mask = 1 << m;
+
+      if (p->mutations & mask) {
+        // Already has the mutation
+        acting_up = true;
+        bump_random_skill(p);
+      } else {
+        p->affliction |= 0x80; // Mark as mutant
+        p->mutations |= mask; // add new mutations
+
+        uint8_t *a = &p->attributes[mutation_attr[m]];
+        if (*a >= 3) {
+          // Make sure we have at least 3 points.
+          *a -= 2;
+        }
+        if (p->attributes[ATTR_CHARISMA] > 1) {
+          p->attributes[ATTR_CHARISMA]--;
+        }
+
+        snprintf(msg_buf, sizeof(msg_buf), "%s %s %s %s.\r", p->name,
+            get_mutation_action_msg(m),
+            get_possessive_pronoun(p->gender),
+            get_mutation_body_part_msg(m));
+
+        g_anim_count = 1;
+        g_wanted_id[0] = m + 0x2D; // Animation frame index
+        sub_8880(0); // run animation
+        g_anim_entry[0].region = &region_1C60;
+
+        bump_random_skill(p);
+      }
+    }
+
+    if (acting_up) {
+      snprintf(msg_buf, sizeof(msg_buf),
+          "%s's mutations are acting up again. Healing ability impaired.",
+          p->name);
+    }
+
+    ui_region_print_str(msg_buf, 0, 0);
+    ui_region_refresh_active();
+    while (sys_readkey() != KEY_CONFIRM);
+    word_BEE6 = 0;
+
+    p->mutation_free_until_day = (g_game_state.day_of_week + 2) % 7;
+    p->relief_hours = 0;
+    p->pending_mutation = 0;
+  }
+
+  ui_region_set_active(saved_region, 0);
+  if (bool_DAE6) { ui_active_region_clear(); ui_region_refresh_active(); }
+  else redraw_map_view();
 }
 
 // KEH: seg000:0x2B93
@@ -2308,7 +2426,7 @@ static void sub_39FE(int arg1, int arg2)
     // This appears to be related to some game state tracking
   }
 
-  word_CFC4 = 0;
+  game_ticks = 0;
   word_BEE8 = 0;
   dword_1EC04 = 0;
   byte_1E4BE = 0;

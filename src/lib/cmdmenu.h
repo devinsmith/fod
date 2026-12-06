@@ -21,6 +21,8 @@
 
 #include <stdint.h>
 
+extern uint16_t item_entry_table[100];
+
 int show_character_sheet(uint16_t player_idx, bool flag);
 
 #endif /* CMDMENU_H */

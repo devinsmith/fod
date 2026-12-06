@@ -210,13 +210,14 @@ void skill_up_message(struct player_rec *p, uint16_t skill, bool flag)
 }
 
 // KEH: seg000:0x7AAB
-static void player_roll_status(struct player_rec *p, uint8_t chance_pct)
+static void player_award_mutation(struct player_rec *p, uint8_t chance_pct)
 {
   if (chance_pct < game_random_range(1, 100)) {
     return;
   }
 
-  p->unknown_53 = game_random_range(1, 6);
+  // Player will get a mutation soon!
+  p->pending_mutation = game_random_range(1, 6);
   p->mutation_free_until_day = (uint8_t)((g_game_state.day_of_week + 1) % 7);
   p->mutation_free_until_hour = game_random_range(6, 11);
 }
@@ -229,8 +230,44 @@ void item_apply_effect(struct player_rec *p, const struct item_def *def, bool se
   }
 
   if (def->effect_type == 7) {
-    player_roll_status(p, def->effect_param);
+    player_award_mutation(p, def->effect_param);
   } else if (set_affliction) {
     p->affliction |= (uint8_t)(1u << def->effect_type);
   }
 }
+
+// KEH: DSEG: 0x0F3E
+// Mutation action messages
+static const char *mutation_action_msg[] = {
+  "feels a strong tingling sensation in", // 0x0D46
+  "blinks back tears from a very painful burning of", // 0x0D6B
+  "sneezes rapidly and notices a purplish mist radiating from", // 0x0D9C
+  "becomes momentarily dizzy as a trickle of blood seeps from both", // 0x0DD7
+  "(somewhat unintelligibly), complains about a sudden horrible spasming of", // 0x0E17
+  "reels and staggers as a sudden weakness envelops" // 0x0E60
+};
+
+const char *get_mutation_action_msg(int mutation_idx)
+{
+  // TODO: range check
+  return mutation_action_msg[mutation_idx];
+}
+
+// KEH: DSEG: 0x0F4A
+// Mutation body part messages
+static const char *mutation_body_part_msg[] = {
+  "hands", // 0x0E91
+  "eyes", // 0x0E97
+  "nose", // 0x0E9C
+  "ears", // 0x0EA1
+  "tongue", // 0x0EA6
+  "legs" // 0x0EAD
+};
+
+const char *get_mutation_body_part_msg(int mutation_idx)
+{
+  // TODO: range check
+  return mutation_body_part_msg[mutation_idx];
+}
+
+

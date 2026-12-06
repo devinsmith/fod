@@ -114,6 +114,11 @@ static struct ui_rect rect_1A6E = {
   4, 8, 0x98, 0x60
 };
 
+// KEH: DSEG:0x1A9E
+static struct ui_rect rect_1A9E = {
+  0x48, 0x60, 0x10, 0x20
+};
+
 // KEH: DSEG:0x1AF4
 static struct ui_region party_region = {
   0x01, // Initial X cursor position
@@ -142,6 +147,21 @@ static struct ui_region region_1BD4 = {
   draw_borders_4,
   0x00,
   NULL
+};
+
+// KEH: DSEG:0x1C60
+struct ui_region region_1C60 = {
+  0x12, // Initial X cursor position
+  0x0C, // Initial Y cursor position
+  0x18, // Max X cursor position
+  0x10, // Max Y cursor position
+  0x12, // Cursor index x
+  0x0C, // Cursor index y
+  { 0x48, 0x60, 0x10, 0x20 }, // ui rect
+  0x00,
+  NULL,
+  0x00,
+  &rect_1A9E
 };
 
 // Sprite overlays

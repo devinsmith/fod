@@ -78,6 +78,7 @@ extern struct ui_rect whole_screen;
 extern struct ui_region popup_region;
 extern struct ui_region datetime_region;
 extern struct ui_region message_region;
+extern struct ui_region region_1C60;
 extern struct ui_region region_1CD0;
 extern bool do_expand;
 extern bool bool_DAE6;

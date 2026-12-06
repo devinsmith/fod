@@ -64,11 +64,12 @@ struct player_rec {
   // 4 - Aptitude - 0x1C
   // 5 - Charisma - 0x1D
   // 6 - Luck - 0x1E
-  // 7 - Unknown - 0x1F
-  // 8 - Unknown - 0x20
-  // 9 - Unknown - 0x21
-  // 10 - Unknown - 0x22
-  uint8_t attributes[11]; // 0x18
+  uint8_t attributes[7]; // 0x18
+
+  uint8_t unknown_1F; // 0x1F
+  uint8_t unknown_20; // 0x20
+  uint8_t relief_hours; // 0x21 (free from mutation for X hours)
+  uint8_t unknown_22; // 0x22
 
   uint8_t attribute_points; // 0x23
 
@@ -133,9 +134,9 @@ struct player_rec {
   uint8_t unknown_51; // 0x51
 
   uint8_t inventory_count; // 0x52
-  // Counters for affliction / effects?
-  uint8_t unknown_53; // 0x53
-  uint8_t unknown_54; // 0x54
+  // Counters for affliction / effects / mutations?
+  uint8_t pending_mutation; // 0x53 (count?)
+  uint8_t mutations; // 0x54 (bit encoded?)
 
   // How long a player can be mutation free.
   uint8_t mutation_free_until_day; // 0x55
@@ -188,6 +189,9 @@ static_assert(sizeof(struct player_rec) == 332, "player_rec size");
 bool player_has_willpower(const struct player_rec *p);
 uint16_t player_armor_class(const struct player_rec *p);
 int get_player_condition_status(struct player_rec *player);
+
+const char *get_mutation_action_msg(int mutation_idx);
+const char *get_mutation_body_part_msg(int mutation_idx);
 
 bool skill_use_check(uint16_t player_idx, int skill);
 void skill_up_message(struct player_rec *p, uint16_t skill, bool flag);

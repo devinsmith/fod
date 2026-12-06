@@ -156,12 +156,16 @@ static void read_player_rec(struct player_rec *player)
 
   read_bytes(player->unknown_12, sizeof(player->unknown_12));
 
-  read_bytes(player->attributes, sizeof(player->attributes));
   /* Assuming attributes are stored in the order:
    * Strength, Intelligence, Dexterity, Willpower, Aptitude,
-   * Charisma, Luck, Unknown (0x59), Unknown (0x5A),
-   * Unknown (0x5B), Unknown (0x5C)
-   */
+   * Charisma, Luck */
+  read_bytes(player->attributes, sizeof(player->attributes));
+
+  player->unknown_1F = read_uint8();
+  player->unknown_20 = read_uint8();
+  player->relief_hours = read_uint8();
+  player->unknown_22 = read_uint8();
+
   player->attribute_points = read_uint8();
 
   /* Read active skills */
@@ -196,8 +200,8 @@ static void read_player_rec(struct player_rec *player)
   player->unknown_51 = read_uint8();
   player->inventory_count = read_uint8();
 
-  player->unknown_53 = read_uint8();
-  player->unknown_54 = read_uint8();
+  player->pending_mutation = read_uint8();
+  player->mutations = read_uint8();
   player->mutation_free_until_day = read_uint8();
   player->mutation_free_until_hour = read_uint8();
   player->unknown_57 = read_uint8();

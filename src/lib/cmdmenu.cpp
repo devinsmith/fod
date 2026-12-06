@@ -69,7 +69,7 @@ static const char *condition_names[] = {
 
 // KEH: DSEG: 0xCDC0 (could also be 0x3240)
 // We don't know how big this is.
-static uint16_t item_entry_table[100];
+uint16_t item_entry_table[100];
 
 // KEH: DSEG:0x15F8/0x15F9/0x15FA - skill display tables
 // Each entry: { x_coord, y_coord, skill_name_string }
@@ -396,11 +396,11 @@ static void ingest_item(uint16_t player_idx, bool ingest_flag, uint16_t item_slo
     ui_display_msg(msg_buf);
 
     if (target->affliction & 0x80) {
-      target->attributes[9] = 0x30;
+      target->relief_hours = 48; // 48 hours
       target->mutation_free_until_day = (g_game_state.day_of_week + 2) % 7; // 0x55
       target->mutation_free_until_hour = g_game_state.hour;
     }
-    target->unknown_53 = 0;
+    target->pending_mutation = 0;
 
     done = true;
   }
