@@ -343,11 +343,10 @@ static void set_party_position(int x, int y);
 static void sub_12E9(void);
 static void sub_1339(void);
 static void sub_7FA8(int x, int y);
-static void sub_113F(int arg0);
+static void party_time_tick(bool combat);
 static void sub_92D5(void);
 static void sub_2B70(int arg0);
 static void sub_2B93(int arg0);
-static void sub_8FFA(unsigned char *entity_ptr, int val);
 static void sub_1766(void);
 static void sub_E674(void);
 static void sub_10720(void);
@@ -1561,7 +1560,7 @@ static void sub_12E9(void)
   struct ui_region *saved_region = active_region;
 
   game_random_range(1, 100);
-  sub_113F(0);
+  party_time_tick(false);
 
   if (word_BEE8 > 0) {
     if ((game_ticks % word_BEE8) == 0) {
@@ -1945,127 +1944,82 @@ static void advance_game_clock(bool combat)
 // Processes encounter entities: handles special effects, health regeneration,
 // death/respawn, and counts living entities. Loops until at least one entity
 // has health > 0, calling sub_2B93 to spawn new waves when all are dead.
-static void sub_113F(int arg0)
+static void party_time_tick(bool combat)
 {
-  uint16_t var_4;   // loop flag (1 = done)
-  uint16_t var_10;  // tick divisor: 5 if arg0!=0, else 10
-  uint16_t var_2;   // multiplier: 1 if arg0!=0, else map_header.minute_inc
-  uint16_t var_8;   // count of entities with health > 0
-
-  // --- Initialization ---
-  var_4 = 0;
-
-  if (arg0 != 0) {
-    var_10 = 5;
-  } else {
-    var_10 = 10;
-  }
-
-  if (arg0 != 0) {
-    var_2 = 1;
-  } else {
-    var_2 = level_map->minute_inc;
-  }
+  uint16_t interval = combat ? 5 : 10;
+  uint16_t timescale = combat ? 1 : level_map->minute_inc;
+  bool done = false;
 
   // KEH: 0x12DB (do/while ?)
-  while (var_4 == 0) {
+  while (!done) {
     // KEH: 0x1176
-    advance_game_clock(arg0);
+    advance_game_clock(combat);
 
-    var_8 = 0;
+    uint16_t alive = 0; // count of entities with health > 0
 
     // Iterate over all the characters.
     // KEH: 0x1212
     for (int i = 0; i < g_game_state.party_size; i++) {
+      struct player_rec *p = &g_game_state.players[i];
 
-      // Check affliction 0x58
-      if (g_game_state.players[i].affliction & 0x7F) {
-        // Handle affliction?
-        printf("%s: affliction? 0x%02X unimplemented 0x1233\n", __func__, g_game_state.players[i].affliction);
-#if 0
-        var_C = 0;
-        while (var_C < 7) {
-          if (entity[0x58] & (1 << var_C)) {
-            // Compute offset into hds_bytes: var_C * 0x16 + 0x3EC
-            uint16_t hds_offset = var_C * 0x16 + 0x3EC;
-
-            // divisibility check: game_ticks % (hds_bytes[hds_offset] * var_2)
-            uint16_t divisor = (uint16_t)hds_bytes[hds_offset] * var_2;
-            if (divisor != 0 && (game_ticks % divisor) == 0) {
-              uint16_t hds_val = hds_bytes[hds_offset + 1];
-              sub_8FFA(entity, hds_val);
-            }
-          }
-          var_C++;
+      // Check affliction damage (0x1233)
+      for (int j = 0; j < 7; j++) { // 7 afflictions, most not used
+        if (!(p->affliction & (1 << j))) {
+          // Player doesn't have affliction, check next affliction.
+          continue;
         }
-#endif
+
+        const struct affliction_def *a_def = get_affliction_def(j);
+
+        uint16_t period = a_def->period * timescale;
+        if (period && game_ticks % period == 0) {
+          apply_damage(p, a_def->damage);
+        }
       }
 
       // KEH: 0x1294
-      // --- Health processing (only when game_ticks is divisible by var_10) ---
-      if ((game_ticks % var_10) == 0) {
-        printf("%s: health? unimplemented 0x1294\n", __func__);
-#if 0
-        // 0x12AE
-        var_6 = *(uint16_t *)&entity[0x44];
+      // --- Health processing (only when game_ticks is divisible by interval) ---
+      if ((game_ticks % interval) == 0) {
+        int16_t hp = p->condition;
+        bool has_mutation = p->mutations && !p->relief_hours;
+        int16_t threshold = has_mutation ? 0 : -15;
 
-        // Determine health threshold var_E
-        if (entity[0x54] == 0) {
-          var_E = -15;
-        } else {
-          if (entity[0x21] == 0) {
-            var_E = 0;
-          } else {
-            var_E = -15;
+        if (combat) {
+          uint8_t wp = p->attributes[ATTR_WILLPOWER];
+          if (wp > 15) {
+            hp += wp - 15; // A strong willpower gives temporary health bonus.
           }
+          threshold = 0;
         }
 
-        // When arg0 != 0: adjust health for entity[0x1B] bonus
-        if (arg0 != 0) {
-          if (entity[0x1B] > 15) {
-            var_6 += entity[0x1B] - 15;
+        if (hp <= threshold) {
+          // Slowly kill player!
+          apply_damage(p, 1);
+        } else if (!(p->affliction & 0x7F) && !has_mutation) {
+          // Player is healthy, and no mutation either
+          int16_t c = p->condition + 1;
+          if (c > p->max_condition) {
+            c = p->max_condition;
           }
-          var_E = 0;
-        }
-
-        // Compare health against threshold
-        if (var_6 > var_E) {
-          // Entity is alive - check if it can regenerate health
-          if (!(entity[0x58] & 0x7F)) {
-            if (entity[0x54] == 0 || entity[0x21] != 0) {
-              // Regenerate health: increment, cap at entity[0x46]
-              uint16_t health = *(uint16_t *)&entity[0x44];
-              health++;
-              if (health > *(uint16_t *)&entity[0x46]) {
-                health = *(uint16_t *)&entity[0x46];
-              }
-              *(uint16_t *)&entity[0x44] = health;
-
-              // If health just reached 1, reset to entity[0x122]
-              if (*(uint16_t *)&entity[0x44] == 1) {
-                *(uint16_t *)&entity[0x44] = *(uint16_t *)&entity[0x122];
-              }
-            }
+          p->condition = c;
+          if (p->condition == 1) { // Back from the dead?
+            p->condition = p->unknown_122;
           }
-        } else {
-          // Entity is dead/depleted
-          sub_8FFA(entity, 1);
         }
-#endif
       }
 
       // Count entities with health > 0
       // 0x1203
       if (g_game_state.players[i].condition > 0) {
-        var_8++;
+        alive++;
       }
     }
 
     // Check if any entities are still alive
-    if (var_8 != 0) {
-      var_4 = 1;  // Done - at least one entity alive
+    if (alive != 0) {
+      done = true;  // Done - at least one entity alive
     } else {
-      sub_2B93(arg0);  // Spawn next wave, continue loop
+      sub_2B93(combat);  // Spawn next wave, continue loop
     }
   }
 }
@@ -2074,14 +2028,6 @@ static void sub_113F(int arg0)
 static void sub_92D5(void)
 {
   printf("%s: unimplemented\n", __func__);
-}
-
-
-// KEH: seg000:0x8FFA
-static void sub_8FFA(unsigned char *entity_ptr, int val)
-{
-  printf("%s: unimplemented (entity_ptr=%p, val=%d)\n", __func__,
-         (void *)entity_ptr, val);
 }
 
 static void bump_random_skill(struct player_rec *p)

@@ -270,4 +270,53 @@ const char *get_mutation_body_part_msg(int mutation_idx)
   return mutation_body_part_msg[mutation_idx];
 }
 
+static const struct affliction_def affliction_defs[] = {
+  {  5, 1, "Poisoned" },
+  {  5, 2, "Irradiated" },
+  { 10, 1, "Rabid" },
+  {  5, 4, "Envenomed" },
+  {  0, 0, "Condition 5" }, // Not used
+  {  0, 0, "Condition 6" }, // Not used
+  {  0, 0, "Condition 7" }  // Not used
+};
 
+const size_t affliction_defs_count = sizeof(affliction_defs) / sizeof(affliction_defs[0]);
+
+const struct affliction_def *get_affliction_def(int idx)
+{
+  if (idx > (int)affliction_defs_count) {
+    return &affliction_defs[0];
+  }
+
+  return &affliction_defs[idx];
+}
+
+#define PLAYER_FLAG_DEAD  0x02          /* bit 1 of player_flags[] entry */
+#define DEAD_HP_THRESHOLD (-60)         /* 0xFFC4 */
+
+// KEH: seg000:0x8FFA
+void apply_damage(struct player_rec *p, int damage)
+{
+  if (damage <= 0) {
+    return;
+  }
+
+  // This hit would take the player to 0 or below
+  if (p->condition > 0 && (p->condition - damage) < 1) {
+    int16_t pct = (int16_t)(100 * p->condition) / p->max_condition;
+
+    if (pct > 50)
+      p->unknown_122 = p->max_condition / 4 + 1;   /* truncating division */
+    else
+      p->unknown_122 = p->condition;
+  }
+
+  // Already-dead players take no further damage
+  if (!(g_game_state.unknown_flags_table[p->unknown_49] & PLAYER_FLAG_DEAD)) {
+    p->condition -= damage;
+  }
+
+  if (p->condition <= DEAD_HP_THRESHOLD) {
+    g_game_state.unknown_flags_table[p->unknown_49] |= PLAYER_FLAG_DEAD;
+  }
+}

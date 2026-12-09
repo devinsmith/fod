@@ -116,8 +116,8 @@ struct player_rec {
 
   uint8_t skills[32]; // 0x24 (Indexed by enum skill_type (see skill.h))
 
-  uint16_t condition;        // 0x44
-  uint16_t max_condition;    // 0x46
+  int16_t condition;        // 0x44 (can be negative)
+  int16_t max_condition;    // 0x46
 
   // Padding bytes? (unknown)
   uint8_t unknown_48;      // 0x48
@@ -148,9 +148,9 @@ struct player_rec {
       00000010 - Irradiated
       00000100 - Rabid
       00001000 - Envenomed
-      00010000 - Condition 5
-      00100000 - Condition 6
-      01000000 - Condition 7
+      00010000 - Condition 5 - Unused
+      00100000 - Condition 6 - Unused
+      01000000 - Condition 7 - Unused
       10000000 - Mutant
    */
 
@@ -186,6 +186,15 @@ static_assert(offsetof(struct player_rec, cmd_arg) == 0x145, "cmd_arg");
 static_assert(offsetof(struct player_rec, cmd_target) == 0x146, "cmd_target");
 static_assert(sizeof(struct player_rec) == 332, "player_rec size");
 
+// 22 byte entry, in the HDSPCT file at 0x3EC
+struct affliction_def {
+  uint8_t period;   // ticks between hits (before timescale)
+  uint8_t damage;   //  +0x3ED: second arg to sub_8FFA
+  char name[20];
+};
+
+const struct affliction_def *get_affliction_def(int idx);
+
 bool player_has_willpower(const struct player_rec *p);
 uint16_t player_armor_class(const struct player_rec *p);
 int get_player_condition_status(struct player_rec *player);
@@ -199,5 +208,7 @@ void inv_remove_or_set_item(uint16_t player_idx, uint16_t slot, uint16_t value);
 bool inv_give_item(uint16_t giver_idx, uint16_t recv_idx, uint16_t slot, bool check_only);
 
 void item_apply_effect(struct player_rec *p, const struct item_def *def, bool set_affliction);
+
+void apply_damage(struct player_rec *p, int damage);
 
 #endif /* PLAYER_H */
