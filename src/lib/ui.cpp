@@ -1070,7 +1070,6 @@ void draw_map_tile(uint16_t tile_id, int x, int y)
     overlay = ui_get_sprite_overlay(table_lookup);
     // Convert from segment:offset to absolute, then index.
     overlay = (overlay * 16) / 128;
-    printf("%s: Overlay number: %d\n", __func__, overlay);
   }
 
   int offset = sprite * 128; // 8*16 bytes
@@ -1103,7 +1102,6 @@ void draw_map_tile(uint16_t tile_id, int x, int y)
     di = get_160_offset(line_num);
     di += (x << 3);
     di += 4; // indentation
-    printf("Starting di: 0x%04X\n", di);
     int index = 0;
 
     offset = overlay * 128; // 8*16 bytes
@@ -1321,12 +1319,7 @@ void build_map_display()
   const uint16_t map_h = level_map->map_height;
 
   uint16_t outside = level_map->filler_tile & 0x7FFF;
-  printf("%s: DC51 - (outside: 0x%04X)\n", __func__, outside);
-
-  printf("%s: DC57 - (x pos: 0x%04X)\n", __func__, g_game_state.x_pos);
   uint16_t left_edge = g_game_state.x_pos - 9; // left edge of view
-
-  printf("%s: DC63 - (y pos: 0x%04X)\n", __func__, g_game_state.y_pos);
   uint16_t top_edge = g_game_state.y_pos - 4; // top edge of view
 
   uint16_t *di = map_tile_array;

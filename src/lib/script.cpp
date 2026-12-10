@@ -554,6 +554,314 @@ static void sub_7140()
 
 // KEH: seg000:0x98F4
 // Processes scripted data referenced by ptr for a given event/command type.
+
+enum script_result {
+  SCRIPT_CONTINUE,
+  SCRIPT_RETURN_TRUE,
+  SCRIPT_RETURN_FALSE,
+};
+
+// State shared across the opcodes of a single script invocation. Variables and
+// branch tokens persist between tokens, so they are kept for the whole run.
+struct script_ctx {
+  struct data_cursor cursor;    // start of this script's data
+  struct data_cursor data_ptr;  // current token read position
+  uint16_t cmd_type;
+  uint16_t token[TOKEN_BUF_LEN];
+  uint8_t variables[20];
+  uint8_t branch_token[20];
+  uint8_t variable_idx;
+};
+
+// 0x14 - Compare a branch variable, recording the result for a following 0x15.
+static enum script_result script_op_branch_compare(struct script_ctx *ctx)
+{
+  bool want_set;
+
+  switch (ctx->token[2]) {
+  case 0:
+  case 2:
+  case 4:
+    want_set = false;
+    break;
+  case 1:
+  case 3:
+  case 5:
+    want_set = true;
+    break;
+  default:
+    return SCRIPT_CONTINUE;
+  }
+
+  bool answer_set = (ctx->variables[ctx->variable_idx] != 0); // [bp+si-132h]
+  if (answer_set == want_set) {
+    // A74D
+    ctx->branch_token[ctx->variable_idx] = 1;
+
+    // set cursor
+    ctx->data_ptr.offset = ctx->cursor.offset + ctx->token[3];
+    return SCRIPT_CONTINUE;
+  }
+
+  // loc_A76C
+  ctx->branch_token[ctx->variable_idx] = 0;
+  ctx->variable_idx++;
+  return SCRIPT_CONTINUE;
+}
+
+// 0x15 - Follow a branch previously set up by 0x14.
+static enum script_result script_op_branch(struct script_ctx *ctx)
+{
+  // A778
+  if (ctx->branch_token[ctx->variable_idx] != 0) {
+    ctx->variable_idx++;
+    return SCRIPT_CONTINUE;
+  }
+
+  // A756
+  ctx->data_ptr.offset = ctx->cursor.offset + ctx->token[2];
+  return SCRIPT_CONTINUE;
+}
+
+// 0x16 - Pop the branch variable stack.
+static enum script_result script_op_branch_end(struct script_ctx *ctx)
+{
+  // A789
+  if (ctx->variable_idx > 0) {
+    ctx->variable_idx--;
+  }
+  return SCRIPT_CONTINUE;
+}
+
+// 0x27 - Prompt the player and store the Y/N answer as a branch variable.
+static enum script_result script_op_prompt_yn(struct script_ctx *ctx)
+{
+  // AE69
+  struct char_cursor tmp_cursor;
+
+  tmp_cursor.base = (const char *)ctx->cursor.base;
+  tmp_cursor.offset = ctx->cursor.offset +
+      *(uint16_t *)(ctx->cursor.base + ctx->cursor.offset + 2);
+  ctx->variables[ctx->variable_idx] =
+      str_table_prompt_yn(ctx->token[2], &tmp_cursor);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x34 - Relocate an NPC and optionally hand control to its script.
+static enum script_result script_op_move_npc(struct script_ctx *ctx)
+{
+  // AF85
+  uint16_t npc_id;
+  unsigned char *npc_base = sub_8B08(ctx->token[2], &npc_id);
+
+  // npc_base is in [bp-60h]
+  if (npc_base == NULL) {
+    return SCRIPT_CONTINUE;
+  }
+
+  uint8_t val = npc_base[0x49];
+  if ((g_game_state.unknown_flags_table[val] & 0x02) == 0) {
+    // AFB4
+    if (ctx->token[1] == 0x34) {
+      level_set_cell(npc_base[0x5B], npc_base[0x5C], 0);
+      // AFD0
+      npc_base[0x5B] = ctx->token[3];
+      npc_base[0x5C] = ctx->token[4];
+      level_set_cell_nearby(npc_base[0x5F], npc_base[0x5B], npc_base[0x5C],
+          npc_base[0x65]);
+    }
+    // 0xB00C ?
+    npc_base[0x60] = 0xFF;
+    sub_7E09();
+  }
+  if (ctx->token[5] != 1 && ctx->token[1] != 0x4B) {
+    return SCRIPT_CONTINUE;
+  }
+  // 0xB028
+  if (ctx->token[5] == 1) {
+    npc_base[0x50] |= 0x80;
+  }
+  // 0xB037
+  dword_D9B4 = *(uint16_t *)(npc_base + 0x66);
+  word_D1D8 = 6;
+  word_D9D0 = 0; // XXX: should be [bp-00A2]
+  word_BEC0 = 0; // XXX: should be [bp-00A4]
+  bool_DAE6 = false;
+  // varD2 = 1;   // [bp-00D2]
+  do_expand = false;
+  return SCRIPT_RETURN_TRUE;
+}
+
+// 0x39 - Display a message and wait for confirmation.
+static enum script_result script_op_show_message(struct script_ctx *ctx)
+{
+  // A7E6
+  struct char_cursor tmp_cursor;
+
+  tmp_cursor.base = (const char *)ctx->cursor.base;
+  tmp_cursor.offset = ctx->cursor.offset +
+      *(uint16_t *)(ctx->cursor.base + ctx->cursor.offset + 2);
+  sub_987A(&tmp_cursor, ctx->token[2]);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x3A - Store a value in an NPC's script-related field.
+static enum script_result script_op_set_npc_field(struct script_ctx *ctx)
+{
+  // B063
+  uint16_t npc_id;
+  unsigned char *npc_base = sub_8B08(ctx->token[2], &npc_id);
+
+  if (npc_base != NULL) {
+    // Set some NPC value at 0x66 to token[3]
+    *(uint16_t *)(npc_base + 0x66) = ctx->token[3];
+    sub_7E09();
+  }
+  return SCRIPT_CONTINUE;
+}
+
+// 0x0C - Prompt-related (unimplemented).
+static enum script_result script_op_prompt(struct script_ctx *ctx)
+{
+  // 0xA9EF
+  if (ctx->token[3] != 0) {
+    // Show prompt
+    //str_table_prompt_yn(
+  } else {
+  }
+  return SCRIPT_CONTINUE;
+}
+
+// 0x17 - Print a string from the script's string table.
+static enum script_result script_op_show_text(struct script_ctx *ctx)
+{
+  // A79A
+  sub_A79A(&ctx->data_ptr, ctx->token[2]);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x1B - Apply an operation to the current map cell.
+static enum script_result script_op_set_cell(struct script_ctx *ctx)
+{
+  // A824
+  op_A808(0x1B, ctx->token[2], 0);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x1F - Play a sound effect.
+static enum script_result script_op_play_sound(struct script_ctx *ctx)
+{
+  play_sound(ctx->token[2]);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x2D - Open the NPC's services menu.
+static enum script_result script_op_services_menu(struct script_ctx *ctx)
+{
+  // AE47
+  shop_services_menu(ctx->token[2]);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x45 - Set the current direction and recenter the map.
+static enum script_result script_op_center_map(struct script_ctx *ctx)
+{
+  // B168
+  word_1A46 = ctx->token[3];
+  set_direction(current_direction);
+  draw_map_center_tile();
+  return SCRIPT_CONTINUE;
+}
+
+// 0x48 - Open the party retrieve/store menu.
+static enum script_result script_op_party_menu(struct script_ctx *ctx)
+{
+  (void)ctx;
+  sub_7140();
+  return SCRIPT_CONTINUE;
+}
+
+typedef enum script_result (*script_op_fn)(struct script_ctx *);
+
+// Opcode dispatch table, indexed by the token operation byte (ctx.token[1]).
+static const script_op_fn script_op_table[] = {
+  /* 0x00 */ nullptr,
+  /* 0x01 */ nullptr,
+  /* 0x02 */ nullptr,
+  /* 0x03 */ nullptr,
+  /* 0x04 */ nullptr,
+  /* 0x05 */ nullptr,
+  /* 0x06 */ nullptr,
+  /* 0x07 */ nullptr,
+  /* 0x08 */ nullptr,
+  /* 0x09 */ nullptr,
+  /* 0x0A */ nullptr,
+  /* 0x0B */ nullptr,
+  /* 0x0C */ script_op_prompt,
+  /* 0x0D */ nullptr,
+  /* 0x0E */ nullptr,
+  /* 0x0F */ nullptr,
+  /* 0x10 */ nullptr,
+  /* 0x11 */ nullptr,
+  /* 0x12 */ nullptr,
+  /* 0x13 */ nullptr,
+  /* 0x14 */ script_op_branch_compare,
+  /* 0x15 */ script_op_branch,
+  /* 0x16 */ script_op_branch_end,
+  /* 0x17 */ script_op_show_text,
+  /* 0x18 */ nullptr,
+  /* 0x19 */ nullptr,
+  /* 0x1A */ nullptr,
+  /* 0x1B */ script_op_set_cell,
+  /* 0x1C */ nullptr,
+  /* 0x1D */ nullptr,
+  /* 0x1E */ nullptr,
+  /* 0x1F */ script_op_play_sound,
+  /* 0x20 */ nullptr,
+  /* 0x21 */ nullptr,
+  /* 0x22 */ nullptr,
+  /* 0x23 */ nullptr,
+  /* 0x24 */ nullptr,
+  /* 0x25 */ nullptr,
+  /* 0x26 */ nullptr,
+  /* 0x27 */ script_op_prompt_yn,
+  /* 0x28 */ nullptr,
+  /* 0x29 */ nullptr,
+  /* 0x2A */ nullptr,
+  /* 0x2B */ nullptr,
+  /* 0x2C */ nullptr,
+  /* 0x2D */ script_op_services_menu,
+  /* 0x2E */ nullptr,
+  /* 0x2F */ nullptr,
+  /* 0x30 */ nullptr,
+  /* 0x31 */ nullptr,
+  /* 0x32 */ nullptr,
+  /* 0x33 */ nullptr,
+  /* 0x34 */ script_op_move_npc,
+  /* 0x35 */ nullptr,
+  /* 0x36 */ nullptr,
+  /* 0x37 */ nullptr,
+  /* 0x38 */ nullptr,
+  /* 0x39 */ script_op_show_message,
+  /* 0x3A */ script_op_set_npc_field,
+  /* 0x3B */ nullptr,
+  /* 0x3C */ nullptr,
+  /* 0x3D */ nullptr,
+  /* 0x3E */ nullptr,
+  /* 0x3F */ nullptr,
+  /* 0x40 */ nullptr,
+  /* 0x41 */ nullptr,
+  /* 0x42 */ nullptr,
+  /* 0x43 */ nullptr,
+  /* 0x44 */ nullptr,
+  /* 0x45 */ script_op_center_map,
+  /* 0x46 */ nullptr,
+  /* 0x47 */ nullptr,
+  /* 0x48 */ script_op_party_menu,
+};
+
+#define SCRIPT_OP_COUNT (sizeof(script_op_table) / sizeof(script_op_table[0]))
+
 bool loc_98F4(uint16_t cell_val, int cmd_type, int party_idx, int arg4,
     int arg5)
 {
@@ -570,9 +878,10 @@ bool loc_98F4(uint16_t cell_val, int cmd_type, int party_idx, int arg4,
   uint16_t table_val = *((uint16_t *)scr_decompressed + index);
   printf("%s: script offset: 0x%04X\n", __func__, table_val);
 
-  struct data_cursor cursor;
-  cursor.base   = scr_decompressed;
-  cursor.offset = table_val + word_1A32; // Is word_1A32 always 0?
+  struct script_ctx ctx = {};
+  ctx.cursor.base   = scr_decompressed;
+  ctx.cursor.offset = table_val + word_1A32; // Is word_1A32 always 0?
+  ctx.cmd_type      = cmd_type;
 
   hexdump(scr_decompressed + table_val, 64);
   uint16_t unknown = (scr_decompressed[table_val + 1] << 8) | scr_decompressed[table_val];
@@ -603,177 +912,44 @@ bool loc_98F4(uint16_t cell_val, int cmd_type, int party_idx, int arg4,
   uint16_t script_op_len = (scr_decompressed[table_val + 3] << 8) | scr_decompressed[table_val + 2];
   printf("%s: script_op_len = 0x%04X (%d bytes, including header)\n", __func__, script_op_len, script_op_len);
   // 99EC
-  struct data_cursor data_ptr = cursor;
-  data_ptr.offset += 4;
-  unsigned int end_offset = cursor.offset + script_op_len;
+  ctx.data_ptr = ctx.cursor;
+  ctx.data_ptr.offset += 4;
+  unsigned int end_offset = ctx.cursor.offset + script_op_len;
 
-
-  while (data_ptr.offset < end_offset) {
-    uint16_t npc_id;
-    unsigned char *npc_base;
-    struct char_cursor tmp_cursor;
-    bool want_set, answer_set;
-    uint8_t val;
-
-    // We don't know how big variables is.
-    uint8_t variables[20];
-    uint8_t variable_idx = 0;
-    uint8_t branch_token[20];
-
-    uint16_t token_buf[TOKEN_BUF_LEN] = { 0 };
+  while (ctx.data_ptr.offset < end_offset) {
     // 9A01
-    sub_DF48(&data_ptr, token_buf, cmd_type);
+    sub_DF48(&ctx.data_ptr, ctx.token, ctx.cmd_type);
 
-    uint16_t token_type = token_buf[0]; // 0xD0
+    uint16_t token_type = ctx.token[0]; // 0xD0
     if (token_type != cmd_type) {
       // 99E2 (probably not correct)
       do_expand = false;
       return true;
     }
-    uint16_t token_op = token_buf[1]; // 0xCE
+    uint16_t token_op = ctx.token[1]; // 0xCE
 
     // arg[0] = bp-0CCh
     // arg[1] = bp-0CAh
     // arg[2] = bp-0C8h
+    // arg[3] = bp-0C6h
 
-    switch (token_op) {
-    case 0x14:
-      // A71E
-      switch (token_buf[2]) {
-      case 0:
-      case 2:
-      case 4:
-        want_set = false;
-        break;
-      case 1:
-      case 3:
-      case 5:
-        want_set = true;
-        break;
-      default:
-        continue;
-      }
+    enum script_result result;
 
-      answer_set = (variables[variable_idx] != 0); // [bp+si-132h]
-      if (answer_set == want_set) {
-        // A74D
-        branch_token[variable_idx] = 1;
-
-        // set cursor
-        data_ptr.offset = cursor.offset + token_buf[3];
-        continue;
-
-      }
-
-      // loc_A76C
-      branch_token[variable_idx] = 0;
-      variable_idx++;
-      break;
-    case 0x15:
-      // A778
-      if (branch_token[variable_idx] != 0) {
-        variable_idx++;
-        continue;
-      }
-
-      // A756
-      data_ptr.offset = cursor.offset + token_buf[2];
-      break;
-    case 0x16:
-      // A789
-      if (variable_idx > 0) {
-        variable_idx--;
-      }
-      break;
-    case 0x17:
-      // A79A:
-      sub_A79A(&data_ptr, token_buf[2]);
-      break;
-    case 0x1B:
-      // A824
-      op_A808(0x1B, token_buf[2], 0);
-      break;
-    case 0x1F:
-      play_sound(token_buf[2]);
-      break;
-    case 0x2D:
-      // AE47
-      shop_services_menu(token_buf[2]);
-      break;
-    case 0x27:
-      // AE69
-      tmp_cursor.base = (const char *)cursor.base;
-      tmp_cursor.offset = cursor.offset + *(uint16_t *)(cursor.base + cursor.offset + 2);
-      variables[variable_idx] = str_table_prompt_yn(token_buf[2], &tmp_cursor);
-      break;
-    case 0x34:
-      // AF85
-      npc_base = sub_8B08(token_buf[2], &npc_id);
-      // npc_base is in [bp-60h]
-      if (npc_base == NULL) {
-        continue;
-      }
-
-      val = npc_base[0x49];
-      if ((g_game_state.unknown_flags_table[val] & 0x02) == 0) {
-        // AFB4
-        if (token_op == 0x34) {
-          level_set_cell(npc_base[0x5B], npc_base[0x5C], 0);
-          // AFD0
-          npc_base[0x5B] = token_buf[3];
-          npc_base[0x5C] = token_buf[4];
-          level_set_cell_nearby(npc_base[0x5F], npc_base[0x5B], npc_base[0x5C], npc_base[0x65]);
-        }
-        // 0xB00C ?
-        npc_base[0x60] = 0xFF;
-        sub_7E09();
-      }
-      if (token_buf[5] != 1 && token_op != 0x4B) {
-        continue;
-      }
-      // 0xB028
-      if (token_buf[5] == 1) {
-        npc_base[0x50] |= 0x80;
-      }
-      // 0xB037
-      dword_D9B4 = *(uint16_t *)(npc_base + 0x66);
-      word_D1D8 = 6;
-      word_D9D0 = 0; // XXX: should be [bp-00A2]
-      word_BEC0 = 0; // XXX: should be [bp-00A4]
-      bool_DAE6 = false;
-      // varD2 = 1;   // [bp-00D2]
-      do_expand = false;
-      return 1;
-      break;
-    case 0x39:
-      // A7E6
-      tmp_cursor.base = (const char *)cursor.base;
-      tmp_cursor.offset = cursor.offset + *(uint16_t *)(cursor.base + cursor.offset + 2);
-      sub_987A(&tmp_cursor, token_buf[2]);
-      break;
-    case 0x3A:
-      // B063
-      npc_base = sub_8B08(token_buf[2], &npc_id);
-      if (npc_base != NULL) {
-        // Set some NPC value at 0x66 to token_buf[3]
-        *(uint16_t *)(npc_base + 0x66) = token_buf[3];
-        sub_7E09();
-      }
-      break;
-    case 0x45:
-      // B168
-      word_1A46 = token_buf[3];
-      set_direction(current_direction);
-      draw_map_center_tile();
-      break;
-    case 0x48:
-      sub_7140();
-      break;
-    default:
+    script_op_fn script_op = (token_op < SCRIPT_OP_COUNT)
+        ? script_op_table[token_op] : nullptr;
+    if (script_op == nullptr) {
       // Check out 0xB1A7 for script op codes.
       printf("%s: Unhandled token operation: 0x%02X (token_type: 0x%02X)\n", __func__, token_op, token_type);
       return false;
-      break;
+    }
+
+    result = script_op(&ctx);
+
+    if (result == SCRIPT_RETURN_TRUE) {
+      return true;
+    }
+    if (result == SCRIPT_RETURN_FALSE) {
+      return false;
     }
   }
 

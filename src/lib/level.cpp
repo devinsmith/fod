@@ -104,8 +104,6 @@ void level_mark_entity_cells()
   uint8_t unknowns[4];
   int offset;
 
-  printf("%s: ncp_count: %d, creature_count: %d\n", __func__, val1, val2);
-
   for (int i = 0; i < val1; i++) {
 
     offset = i * 0x68;
@@ -113,8 +111,6 @@ void level_mark_entity_cells()
     unknowns[1] = npc_base[0x5c + offset];
     unknowns[2] = npc_base[0x5B + offset];
     unknowns[3] = npc_base[0x5F + offset];
-
-    printf("%x %x %x %x\n", unknowns[0], unknowns[1], unknowns[2], unknowns[3]);
 
     level_set_cell_nearby(unknowns[3], unknowns[2], unknowns[1], unknowns[0]);
   }
