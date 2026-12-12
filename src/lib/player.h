@@ -154,7 +154,11 @@ struct player_rec {
       10000000 - Mutant
    */
 
-  uint8_t unknown_59[9];  // 0x59
+  uint8_t unknown_59;  // 0x59
+  uint16_t unknown_5A; // 0x5A
+  uint16_t unknown_5C; // 0x5C
+  uint16_t unknown_5E; // 0x5E
+  uint16_t unknown_60; // 0x60
 
   struct item_rec items[32]; // 0x62
   uint8_t unknown_122;     // 0x122

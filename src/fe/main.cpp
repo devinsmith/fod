@@ -350,7 +350,6 @@ static void sub_2B93(int arg0);
 static void sub_1766(void);
 static void sub_E674(void);
 static void sub_10720(void);
-static void sub_8827(void);
 static void hourly_mutation_check(void);
 static void print_movement_msg(int msg_index);
 static int sub_54D6(void);
@@ -580,21 +579,6 @@ static void sub_0010(const char *arg1, uint16_t arg2)
   ui_region_print_str(output, ax, arg2);
 }
 
-// seg000:0x03E0
-static void save_players()
-{
-  g_game_state.saved_game = 1;
-  g_game_state.do_init = 1;
-
-  for (int i = 0; i < g_game_state.party_size; i++) {
-    g_game_state.players[i].unknown_49 = -6;
-
-    // 0x2ACE ++
-    // set to 0x01
-  }
-
-  save_game_state();
-}
 
 // seg000:0x0618
 static void sub_618(int char_index, int arg2, int arg3)
@@ -1314,7 +1298,7 @@ int main(int argc, char *argv[])
           ui_region_refresh_active();
           vga_waitkey();
         } else {
-          //save_players();
+          save_initial_game_state();
           break;
 
           // Not done
@@ -1350,7 +1334,7 @@ int main(int argc, char *argv[])
   ui_region_refresh(&data_029E);
 
   // 140E
-  //
+  // FOD will launch KEH.EXE here
   sub_39FE(0x274, 0x26C);
 
   free(scratch);
@@ -2475,11 +2459,11 @@ static void sub_39FE(int arg1, int arg2)
               // Quit with saving
               done = true;
               // sub_87E5 + sub_8827 would save the game
-              sub_8827();
+              save_game_state();
               var_4 = 1;
             } else if (key_pressed == '5') {
               // Continue (save and return to game)
-              sub_8827();
+              save_game_state();
               var_4 = 1;
             } else if (key_pressed == 'N' || key_signed == -1) {
               // Cancel - return to game
@@ -2677,12 +2661,5 @@ static void sub_10720(void)
 {
   // TODO: Implement final cleanup
   printf("%s: unimplemented\n", __func__);
-}
-
-// KEH: seg000:0x8827
-// Save game handler
-static void sub_8827(void)
-{
-  save_players();
 }
 

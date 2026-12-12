@@ -23,22 +23,14 @@
 #include "game.h"
 #include "ui.h"
 
+static uint32_t g_save_count = 0;
+
 struct game_state g_game_state;
 
-static unsigned char disk1[3776];
-static size_t disk1_size = 0;
-static size_t disk1_offset = 0;
-
 // KEH: DSEG:0x1A36
-static uint16_t party_sprite_positions[] = {
-  0x1E70,
-  0x1E68,
-  0x1E78,
-  0x1E80,
-  0x1E90,
-  0x1E88,
-  0x1E98,
-  0x1EA0
+static uint16_t party_sprite_positions[2][4] = {
+  { 0x1E70, 0x1E68, 0x1E78, 0x1E80 }, // Set 0
+  { 0x1E90, 0x1E88, 0x1E98, 0x1EA0 }  // Set 1
 };
 
 // KEH: DSEG:0x1A48
@@ -47,184 +39,9 @@ int current_direction = 0;
 // KEH: DSEG:0x1A4A
 const char *current_player_name;
 
-static void read_bytes(void *buffer, size_t count)
-{
-  if (count + disk1_offset > disk1_size) {
-    fprintf(stderr, "Failed to read %zu bytes of game state data at pos: %zu\n",
-            count, disk1_offset);
-    exit(EXIT_FAILURE);
-  }
-
-  memcpy(buffer, &disk1[disk1_offset], count);
-  disk1_offset += count;
-}
-
-static void write_bytes(FILE *fp, const void *buffer, size_t count)
-{
-  size_t bytes_written = fwrite(buffer, 1, count, fp);
-  if (bytes_written != count) {
-    fprintf(stderr, "Failed to write %zu bytes to file\n", count);
-    fclose(fp);
-    exit(EXIT_FAILURE);
-  }
-}
-
-/* Read a uint8_t value */
-static uint8_t read_uint8()
-{
-  uint8_t value;
-  read_bytes(&value, sizeof(uint8_t));
-  return value;
-}
-
-static void write_uint8(FILE *fp, uint8_t value)
-{
-  write_bytes(fp, &value, sizeof(uint8_t));
-}
-
-/* Read a uint16_t value */
-static uint16_t read_uint16()
-{
-  uint8_t bytes[2];
-
-  read_bytes(bytes, 2);
-  /* Assuming little-endian storage in the file */
-  return (uint16_t)((bytes[1] << 8) | bytes[0]);
-}
-
-/* Write a uint16_t value in little-endian format */
-static void write_uint16(FILE *fp, uint16_t value)
-{
-  uint8_t bytes[2];
-
-  /* Convert to little-endian format */
-  bytes[0] = (uint8_t)(value & 0xFF);
-  bytes[1] = (uint8_t)((value >> 8) & 0xFF);
-
-  write_bytes(fp, bytes, 2);
-}
-
-/* Read a uint32_t value */
-static uint32_t read_uint32()
-{
-  uint8_t bytes[4];
-
-  read_bytes(bytes, 4);
-
-  /* Assuming little-endian storage in the file */
-  return (uint32_t)((bytes[3] << 24) |
-      (bytes[2] << 16) | (bytes[1] << 8) | bytes[0]);
-}
-
-static void advance_reader(size_t count)
-{
-  disk1_offset += count;
-}
-
-static void jump_to_offset(size_t offset)
-{
-  disk1_offset = offset;
-}
-
-/* Function to read an item_rec from file */
-static void read_item_rec(struct item_rec *item)
-{
-  item->item_id = read_uint8();
-  item->ammo_type = read_uint8();
-  item->ammo_count = read_uint8();
-
-  for (int i = 0; i < 2; i++) {
-    item->props[i] = read_uint8();
-  }
-
-  item->flags = read_uint8();
-}
-
-/* Function to read a player_rec from a file */
-static void read_player_rec(struct player_rec *player)
-{
-  /* Read player name (12 chars + NUL) */
-  read_bytes(player->name, sizeof(player->name));
-  player->name[sizeof(player->name) - 1] = '\0';
-
-  /* Read player stats */
-  player->profession = read_uint8();
-  player->unknown_0F = read_uint8();
-
-  player->unknown_10 = read_uint8();
-  player->unknown_11 = read_uint8();
-
-  read_bytes(player->unknown_12, sizeof(player->unknown_12));
-
-  /* Assuming attributes are stored in the order:
-   * Strength, Intelligence, Dexterity, Willpower, Aptitude,
-   * Charisma, Luck */
-  read_bytes(player->attributes, sizeof(player->attributes));
-
-  player->unknown_1F = read_uint8();
-  player->unknown_20 = read_uint8();
-  player->relief_hours = read_uint8();
-  player->unknown_22 = read_uint8();
-
-  player->attribute_points = read_uint8();
-
-  /* Read active skills */
-  for (int i = 0; i < 16; i++) {
-    player->skills[i] = read_uint8();
-  }
-
-  /* Read passive skills */
-  for (int i = 0; i < 16; i++) {
-    player->skills[i + 16] = read_uint8();
-  }
-
-  /* Read condition values */
-  player->condition = read_uint16();
-  player->max_condition = read_uint16();
-
-  player->unknown_48 = read_uint8();
-  player->unknown_49 = read_uint8();
-
-  player->equipped_weapon = read_uint8();
-
-  /* Read equipped armor items */
-  for (int i = 0; i < 3; i++) {
-    player->equipped_armor[i] = read_uint8();
-  }
-
-  /* Read rank and affliction */
-  player->rank = read_uint8();
-  player->unknown_4F = read_uint8();
-  // Gender starts at 0x50
-  player->gender = read_uint8();
-  player->unknown_51 = read_uint8();
-  player->inventory_count = read_uint8();
-
-  player->pending_mutation = read_uint8();
-  player->mutations = read_uint8();
-  player->mutation_free_until_day = read_uint8();
-  player->mutation_free_until_hour = read_uint8();
-  player->unknown_57 = read_uint8();
-  player->affliction = read_uint8();
-
-  advance_reader(9); // 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B
-
-  /* Read inventory items */
-  for (int i = 0; i < 32; i++) {
-    read_item_rec(&player->items[i]);
-  }
-
-  player->unknown_122 = read_uint8();
-  player->unknown_123 = read_uint8();
-  read_bytes(player->skill_uses, sizeof(player->skill_uses));
-  player->cmd_type = read_uint8();
-  player->cmd_arg = read_uint8();
-  player->cmd_target = read_uint8();
-  player->selected_item = read_uint8();
-  player->unknown_148 = read_uint32();
-}
-
 // seg000:0x0105
+// Returns true if this is a saved game
+// Returns false if this ia a new game.
 bool load_game_state()
 {
   FILE *fp = fopen("disk1", "rb");
@@ -233,160 +50,129 @@ bool load_game_state()
     exit(1);
   }
 
-  fread(disk1, 1, sizeof(disk1), fp);
+  struct game_state tmp;
+  size_t n = fread(&tmp, 1, sizeof(tmp), fp);
   fclose(fp);
-  disk1_offset = 0;
-  disk1_size = sizeof(disk1);
+
+  // Make sure we read a full struct of data.
+  if (n == sizeof(tmp) && tmp.save_count != 0) {
+    g_game_state = tmp;
+    return true;
+  }
 
   memset(&g_game_state, 0, sizeof(g_game_state));
+  struct game_state *g = &g_game_state;
 
-  // The original game probably read from a file into a struct, but this is
-  // not endian safe, and it also seems that there is padding bytes that are
-  // saved and read as well.
-
-  g_game_state.saved_game = read_uint16();
-  g_game_state.do_init = read_uint16();
-  g_game_state.video_init = read_uint8();
-  jump_to_offset(0x6);
-  g_game_state.video_mode = read_uint8();
-
-  /* Read time data */
-  jump_to_offset(0x8); // 0x08
-  g_game_state.hour = read_uint8();
-  g_game_state.minute = read_uint8();
-
-  g_game_state.x_pos = read_uint16();
-  g_game_state.y_pos = read_uint16();
-
-  /* Read money */
-  g_game_state.money = read_uint32();
-
-  jump_to_offset(0x30); // 0x30
-  g_game_state.map = read_uint8();
-  g_game_state.party_size = read_uint8();
-
-  /* Read party order */
+  // Initialize players
   for (int i = 0; i < 5; i++) {
-    g_game_state.party_order[i] = read_uint8();
-  }
-  g_game_state.day_of_week = read_uint8();
+    struct player_rec *p = &g->players[i];
 
-  /* Read player records */
-  for (int i = 0; i < 5; i++) {
-    jump_to_offset(0x3A + (i * 332));
-    read_player_rec(&g_game_state.players[i]);
-  }
+    g->party_order[i] = i;
 
-  // TODO:
-  // This does a number of other manipulations of disk1_bytes based on whether
-  // we're dealing with a saved game or not. For a new game, we have to
-  // initialize a number of data components to 0.
+    p->name[0] = '\0';
+    p->inventory_count = 6;
+    p->rank = 1;
+    p->gender = 1;
 
-  if (g_game_state.do_init != 0) {
-    fprintf(stderr, "Second word of disk1 is not 0, unhandled (CS: 0x014D)!\n");
-    exit(1);
-  }
-
-  if (g_game_state.saved_game == 0) {
-
-    for (int i = 0; i < 5; i++) {
-      g_game_state.party_order[i] = 0;
-      g_game_state.players[i].name[0] = '\0';
-      g_game_state.players[i].inventory_count = 6;
-
-      // Initialize items array
-      for (int n = 0; n < 32; n++) {
-        g_game_state.players[i].items[n].item_id = 0xFF;
-        for (int j = 0; j < 5; j++) {
-          g_game_state.players[i].items[n].props[j] = 0;
-        }
-      }
-
-      // 0x01DF (TODO)
-      g_game_state.players[i].items[0].item_id = 2; // Handgun?
+    // Initialize items array
+    for (int n = 0; n < 32; n++) {
+      p->items[n].item_id = 0xFF;
+      p->items[n].ammo_type = 0;
+      p->items[n].ammo_count = 0;
+      p->items[n].props[0] = 0;
     }
 
-    // 0x298
-    g_game_state.money = 100;
+    // 0x01DF
+    p->items[0].item_id = 2; // .22 Handgun
+    p->items[0].ammo_count = 9;  // starting weapon with 9 rounds of ammo.
+    p->items[1].item_id = 0x0C; // .22 Clip
+    p->items[2].item_id = 0x0C; // .22 Clip
+    p->items[3].item_id = 0x20; // Machete
+    p->items[4].item_id = 0x29; // Leather Vest
+    p->items[5].item_id = 0x37; // Canteen
 
-    g_game_state.party_size = 0; // Number of players in the party
+    p->equipped_weapon = 0xFF; // Nothing equipped.
+    p->equipped_armor[0] = p->equipped_armor[1] = p->equipped_armor[2] = 0xFF;
+
+    p->unknown_4F = 0; // ?
+    p->pending_mutation = 0;
+    p->mutations = 0;
+    p->mutation_free_until_day = 0;
+    p->mutation_free_until_hour = 0;
+    p->unknown_57 = 0;
+    p->unknown_49 = 0;
+
+    p->unknown_5A = 0;
+    p->unknown_5C = 0;
+    p->unknown_5E = 0x5DC; // 1500
+    p->unknown_60 = 0;
+
+    g->unknown_flags_table[250 + i] = 0;
   }
 
-  return g_game_state.saved_game != 0;
+  // 0x298
+  g->unknown_7 = 0;
+  g->hour = 9;  // 9 am
+  g->minute = 0;
+  g->x_pos = 10;
+  g->y_pos = 6;
+  g->money = 100;
+  g->day_of_week = 1;
+  g->in_water = 0;
+  g->map_depth = 0;
+  g->map_stack[0] = 0x1C;
+  g->map_x[0] = 10; // x_pos
+  g->map_y[0] = 6; // y_pos
+  g->party_size = 0; // Number of players in the party
+  g->unknown_7B6 = 0;
+
+  return false; // new game
 }
 
 /* Save game state to disk1 */
 bool save_game_state()
 {
-  // TODO: This is not finished, because the struct is not the same size as
-  // the game, and this would produce a corrupted save game file.
+  struct game_state *g = &g_game_state;
+
+  g->save_count = g_save_count++;
+
   FILE *fp = fopen("disk1", "wb");
   if (fp == NULL) {
-      fprintf(stderr, "Error: Could not open file 'disk1' for writing\n");
-      return false;
+    fprintf(stderr, "Error: Could not open file 'disk1' for writing\n");
+    return false;
   }
 
   // The original game wrote directly from a struct to a file, but this is not
-  // endian safe, and it also seems that there is padding bytes that are saved
-  // and read as well.
-
-  /* Write basic game state values */
-  write_uint16(fp, g_game_state.saved_game);  // 0x00-0x01
-  write_uint16(fp, g_game_state.do_init);     // 0x02-0x03
-  write_uint16(fp, 0); // Unknown (0x04-0x05) // Padding?
-  write_uint8(fp, g_game_state.video_mode);   // 0x06
-#if 0
-  /* Write time data */
-  fwrite(&g_game_state.hour, sizeof(uint8_t), 1, fp);
-  fwrite(&g_game_state.minute, sizeof(uint8_t), 1, fp);
-
-  /* Write money */
-  fwrite(&g_game_state.money, sizeof(uint32_t), 1, fp);
-
-  /* Write party information */
-  fwrite(&g_game_state.party_size, sizeof(uint8_t), 1, fp);
-
-  /* Write party order */
-  fwrite(g_game_state.party_order, sizeof(uint8_t), 5, fp);
-
-  /* Write player records */
-  for (int i = 0; i < 5; i++) {
-    struct player_rec *player = &g_game_state.players[i];
-
-    /* Write player name */
-    fwrite(player->name, 1, 12, fp);
-
-    /* Write player stats */
-    fwrite(player->attributes, 1, sizeof(player->attributes), fp);
-    fwrite(&player->attribute_points, sizeof(uint8_t), 1, fp);
-
-    /* Write active skills */
-    fwrite(player->active_skills, sizeof(uint8_t), 16, fp);
-
-    /* Write passive skills */
-    fwrite(player->passive_skills, sizeof(uint8_t), 16, fp);
-
-    /* Write condition values */
-    fwrite(&player->condition, sizeof(uint16_t), 1, fp);
-    fwrite(&player->max_condition, sizeof(uint16_t), 1, fp);
-
-    /* Write equipped items */
-    fwrite(player->eq_items, sizeof(uint8_t), 4, fp);
-
-    /* Write rank and affliction */
-    fwrite(&player->rank, sizeof(uint8_t), 1, fp);
-    fwrite(&player->affliction, sizeof(uint8_t), 1, fp);
-
-    /* Write inventory items */
-    for (int j = 0; j < 32; j++) {
-      fwrite(&player->items[j].item_id, sizeof(uint8_t), 1, fp);
-      fwrite(player->items[j].props, sizeof(uint8_t), 5, fp);
-    }
+  // endian safe, and it also seems that there might be padding bytes that are
+  // saved and read as well.
+  size_t n = fwrite(&g_game_state, 1, sizeof(struct game_state), fp);
+  if (n != sizeof(struct game_state)) {
+    fclose(fp);
+    fprintf(stderr, "Error: Could not write game state to 'disk1'\n");
+    return false;
   }
-#endif
-  fclose(fp);
+
+  if (fclose(fp) != 0) {
+    fprintf(stderr, "Error: Could not close 'disk1'\n");
+    return false;
+  }
 
   return true;
+}
+
+// FOD: seg000:0x03E0
+void save_initial_game_state()
+{
+  struct game_state *g = &g_game_state;
+
+  g->save_count = 1;
+
+  for (int i = 0; i < g_game_state.party_size; i++) {
+    g->players[i].unknown_49 = (i - 6);
+    g->unknown_flags_table[(uint8_t)(i - 6)] = 1;
+  }
+
+  save_game_state();
 }
 
 // KEH: seg000:0x073E
@@ -409,7 +195,10 @@ void set_direction(int direction)
   if (direction != 5) {
     current_direction = direction;
 
-    ui_set_sprite_overlay(1, party_sprite_positions[direction - 1]);
+    // The direction set consulted a variable in KEH: DSEG:0x1A46
+    // which was copied to/from the g_game_state on load/save but we can avoid
+    // that and just use g_game_state.in_water for simplicity.
+    ui_set_sprite_overlay(1, party_sprite_positions[g_game_state.in_water][direction - 1]);
   }
 }
 

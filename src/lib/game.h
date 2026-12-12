@@ -27,13 +27,14 @@
 
 // FOD: DSEG:0x231E - 0x31DE
 // KEH: DSEG:0xBEEA - ?
+// Should be 3776 bytes.
 struct game_state {
-  uint16_t saved_game;
-  uint16_t do_init;
+  uint32_t save_count;
 
   uint8_t video_init; // 0x04
-
+  uint8_t unknown_5;  // 0x05
   uint8_t video_mode; // 0x06
+  uint8_t unknown_7;  // 0x07
 
   // 0-23 (hour of the day)
   uint8_t hour; // 0x08 (0xBEF2)
@@ -44,21 +45,36 @@ struct game_state {
   uint16_t x_pos; // 0x0A-0x0B
   uint16_t y_pos; // 0x0C-0x0D
 
-  uint32_t money; // 0x0E (shared among all party members)
+  uint32_t money; // 0x0E-0x11 (shared among all party members)
 
-  uint8_t map; // 0x30
+  // Store locations per map.
+  uint8_t map_stack[10]; // 0x12
+  uint8_t map_x[10];     // 0x1C
+  uint8_t map_y[10];     // 0x26
+  uint8_t map_depth;     // 0x30
 
   // Number of players in the party (0-5)
   uint8_t party_size; // 0x31 (0xBF1B)
   uint8_t party_order[5]; // 0x32
 
   uint8_t day_of_week; // 0x37 (0xBF21)
+  uint16_t in_water;   // 0x38 - Indicates if player is standing in water.
 
-  struct player_rec players[5]; // players
+  struct player_rec players[5]; // players  0x3A
 
   // KEH: DSEG:0xC5A0
   uint8_t unknown_flags_table[255];
-};
+  uint8_t  unknown_7B5;                    // 0x7B5
+  uint16_t unknown_7B6;                    // 0x7B6, set to 0 on new game
+  uint8_t  unknown_7B8[0xEC0 - 0x7B8];
+} __attribute__((packed));
+
+static_assert(offsetof(struct game_state, map_stack) == 0x12, "map_stack");
+static_assert(offsetof(struct game_state, map_depth) == 0x30, "map_depth");
+static_assert(offsetof(struct game_state, party_size) == 0x31, "party_size");
+static_assert(offsetof(struct game_state, in_water) == 0x38, "in_water");
+static_assert(offsetof(struct game_state, players) == 0x3A, "players");
+static_assert(sizeof(struct game_state) == 3776, "game_state size");
 
 extern struct game_state g_game_state;
 extern const char *current_player_name;
@@ -69,6 +85,7 @@ extern uint16_t g_cached_id[];
 
 bool load_game_state();
 bool save_game_state();
+void save_initial_game_state();
 
 bool is_near_player(int radius, int xpos, int ypos);
 int check_party_condition(int arg0);

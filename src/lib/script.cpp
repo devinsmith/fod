@@ -43,9 +43,6 @@ extern struct ui_region *active_region;
 // KEH: DSEG:0x1A32
 static uint16_t word_1A32 = 0;
 
-// KEH: DSEG:0x1A46
-static uint16_t word_1A46 = 0;
-
 // KEH: DSEG:BEC0
 uint16_t word_BEC0 = 0;
 
@@ -573,6 +570,32 @@ struct script_ctx {
   uint8_t variable_idx;
 };
 
+// 0x0C - Prompt for new location and enter it.
+// 0xA9EF
+static enum script_result script_op_new_location(struct script_ctx *ctx)
+{
+  uint16_t x    = ctx->token[2];
+  uint16_t y    = ctx->token[3];
+  uint16_t dest = ctx->token[4];   // 0 = go back, 1 = same map, else map + 1
+  uint16_t mode = ctx->token[5];   // 0 = ask first; 2 = special ending
+
+  char_cursor c = {
+    .base = "Enter new location?",
+  };
+
+  bool confirmed = (mode != 0) ||
+                   str_table_prompt_yn(0, &c);
+
+  if (!confirmed) {
+    // No confirmation, just fall through to end of script.
+  } else if (dest == 0) {
+    // return to previous map?
+  }
+
+
+  return SCRIPT_RETURN_TRUE;
+}
+
 // 0x14 - Compare a branch variable, recording the result for a following 0x15.
 static enum script_result script_op_branch_compare(struct script_ctx *ctx)
 {
@@ -720,18 +743,6 @@ static enum script_result script_op_set_npc_field(struct script_ctx *ctx)
   return SCRIPT_CONTINUE;
 }
 
-// 0x0C - Prompt-related (unimplemented).
-static enum script_result script_op_prompt(struct script_ctx *ctx)
-{
-  // 0xA9EF
-  if (ctx->token[3] != 0) {
-    // Show prompt
-    //str_table_prompt_yn(
-  } else {
-  }
-  return SCRIPT_CONTINUE;
-}
-
 // 0x17 - Print a string from the script's string table.
 static enum script_result script_op_show_text(struct script_ctx *ctx)
 {
@@ -767,7 +778,8 @@ static enum script_result script_op_services_menu(struct script_ctx *ctx)
 static enum script_result script_op_center_map(struct script_ctx *ctx)
 {
   // B168
-  word_1A46 = ctx->token[3];
+  // Previously this set 1A46, but just set g_game_state.in_water directly.
+  g_game_state.in_water = ctx->token[3]; // boolean
   set_direction(current_direction);
   draw_map_center_tile();
   return SCRIPT_CONTINUE;
@@ -784,9 +796,10 @@ static enum script_result script_op_party_menu(struct script_ctx *ctx)
 typedef enum script_result (*script_op_fn)(struct script_ctx *);
 
 // Opcode dispatch table, indexed by the token operation byte (ctx.token[1]).
+// KEH: seg000:0xB1A7 - Original code uses jumps, but here we use function calls.
 static const script_op_fn script_op_table[] = {
-  /* 0x00 */ nullptr,
-  /* 0x01 */ nullptr,
+  /* 0x00 */ nullptr, // 0xA52D
+  /* 0x01 */ nullptr, // 0x9A31
   /* 0x02 */ nullptr,
   /* 0x03 */ nullptr,
   /* 0x04 */ nullptr,
@@ -797,7 +810,7 @@ static const script_op_fn script_op_table[] = {
   /* 0x09 */ nullptr,
   /* 0x0A */ nullptr,
   /* 0x0B */ nullptr,
-  /* 0x0C */ script_op_prompt,
+  /* 0x0C */ script_op_new_location, // 0xA9EF
   /* 0x0D */ nullptr,
   /* 0x0E */ nullptr,
   /* 0x0F */ nullptr,
