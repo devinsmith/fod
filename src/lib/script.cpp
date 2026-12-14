@@ -578,6 +578,7 @@ static enum script_result script_op_new_location(struct script_ctx *ctx)
   uint16_t y    = ctx->token[3];
   uint16_t dest = ctx->token[4];   // 0 = go back, 1 = same map, else map + 1
   uint16_t mode = ctx->token[5];   // 0 = ask first; 2 = special ending
+  struct game_state *g = &g_game_state;
 
   char_cursor c = {
     .base = "Enter new location?",
@@ -589,7 +590,13 @@ static enum script_result script_op_new_location(struct script_ctx *ctx)
   if (!confirmed) {
     // No confirmation, just fall through to end of script.
   } else if (dest == 0) {
-    // return to previous map?
+    // Return to previous map
+    if (g->map_depth != 0) {
+      save_game_state();
+      g->map_depth--;
+      sub_8C(g->map_stack[g->map_depth]);
+      set_party_position(g->map_x[g->map_depth], g->map_y[g->map_depth]);
+    }
   }
 
 

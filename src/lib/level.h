@@ -76,6 +76,7 @@ extern struct level_map *level_map;
 extern const char *level_map_file;
 extern unsigned char level_map_offsets[256];
 extern struct map_cell *level_map_player_pos;
+extern unsigned char *loot_data;
 
 void level_set_cell(int x, int y, uint16_t val);
 void level_set_cell_nearby(int radius, int x, int y, uint16_t val);
@@ -83,6 +84,8 @@ void level_mark_entity_cells();
 void save_level_map_if_dirty(int level);
 void level_map_init();
 void level_map_free();
+void sub_8C(int arg0);
+void sub_22(int arg);
 
 #ifdef __cplusplus
 }

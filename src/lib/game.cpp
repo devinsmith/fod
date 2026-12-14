@@ -25,6 +25,12 @@
 
 static uint32_t g_save_count = 0;
 
+// KEH DSEG:0xBEE8
+uint16_t word_BEE8 = 0;
+
+// KEH DSEG:0x1EC04
+uint32_t dword_1EC04 = 0;
+
 struct game_state g_game_state;
 
 // KEH: DSEG:0x1A36
@@ -274,3 +280,11 @@ const char *get_object_pronoun(uint8_t gender)
   return obj_pronoun_tbl[gender & 3];
 }
 
+// KEH: seg000:0x251E
+void set_party_position(int x, int y)
+{
+  g_game_state.x_pos = x;
+  g_game_state.y_pos = y;
+  word_BEE8 = 0;
+  dword_1EC04 = 0;
+}

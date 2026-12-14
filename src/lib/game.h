@@ -79,6 +79,8 @@ static_assert(sizeof(struct game_state) == 3776, "game_state size");
 extern struct game_state g_game_state;
 extern const char *current_player_name;
 extern int current_direction;
+extern uint16_t word_BEE8;
+extern uint32_t dword_1EC04;
 
 extern uint16_t g_wanted_id[];
 extern uint16_t g_cached_id[];
@@ -91,6 +93,7 @@ bool is_near_player(int radius, int xpos, int ypos);
 int check_party_condition(int arg0);
 void set_current_player_name(int player_idx);
 void set_direction(int direction);
+void set_party_position(int x, int y);
 void print_incapacitated(int player_num, uint16_t arg2);
 
 void party_remove_member(int member);

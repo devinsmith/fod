@@ -41,57 +41,6 @@
 static const int GAME_WIDTH = 320;
 static const int GAME_HEIGHT = 200;
 
-struct level_meta {
-  const char *disk_name;
-  const char *disk_id;
-  const char *map_file;
-  const char *script_file;
-  const char *ani_file;
-};
-
-// KEH: DSEG:0x0042
-static struct level_meta k1_level = {
-  "Disk 1",
-  "Disk1",
-  "kmap",
-  "kscr",
-  "kani"
-};
-
-// KEH: DSEG:0x005E
-static struct level_meta k2_level = {
-  "Disk 2",
-  "Disk2",
-  "kmap",
-  "kscr",
-  "kani"
-};
-
-// KEH: DSEG:0x007A
-static struct level_meta f3_level = {
-  "Disk 3",
-  "Disk3",
-  "fmap",
-  "fscr",
-  "fani"
-};
-
-// KEH: DSEG:0x0096
-static struct level_meta d4_level = {
-  "Disk 4",
-  "Disk4",
-  "dmap",
-  "dscr",
-  "dani"
-};
-
-static struct level_meta *levels[] = {
-  &k1_level,
-  &k2_level,
-  &f3_level,
-  &d4_level
-};
-
 // DSEG:0x0076
 static uint16_t word_0076 = 0;
 
@@ -102,39 +51,7 @@ struct attr_coordinates {
   const char *str;
 };
 
-struct unknown_C6A0 {
-  uint16_t count;
-};
-
-struct unknown_C6A0 data_C6A0 = {
-  0
-};
-
-// KEH: DSEG:0x00E6 - pointer to encounter placement array (12-byte entries).
-// The array layout: [2-byte count][12-byte entry 0][12-byte entry 1]...
-// In the disassembly this points to 0xC6A0 which always has a value of 0.
-static struct unknown_C6A0 *word_00E6 = &data_C6A0;
-
-// KEH: DSEG:0x00EA
-static uint8_t byte_00EA = 0;
-
-// KEH: DSEG:0x00EC
-// Cached map table index (from map_ids look-up)
-static uint16_t word_00EC = 0;
-
-// KEH: DSEG:0x0125 - Map table indicies (size unknown, at least 28 (0x1C) bytes ?)
-static const uint8_t map_ids[] = {
-  0, 2, 2, 2, 2,
-  3, 3, 3, 3, 3, 3, 3,
-  2, 3, 2, 3, 3, 3, 1,
-  1, 1, 1, 1, 1, 1, 1,
-  1, 1, 2
-};
-
 extern uint16_t word_BEE6; // Move this to header?
-
-// KEH: DSEG: 0xCDAC
-static const char *level_phys_label = NULL;
 
 // KEH: DSEG:D1E3
 static uint8_t byte_D1E3;
@@ -145,25 +62,6 @@ static uint8_t byte_D1E8;
 // KEH: DSEG:0xDBC6
 static uint8_t byte_DBC6;
 
-// KEH: DSEG:D9DA
-static unsigned char *loot_data = NULL;
-
-// KEH: DSEG: 0xD9D8
-static uint16_t word_D9B8 = 0;
-
-// KEH: DSEG: 0xD9D4
-static uint16_t word_D9D4 = 0;
-
-// KEH: DSEG: 0xD9BC
-static const char *level_scr_file = NULL;
-
-static unsigned char level_scr_bytes[256];
-
-// KEH: DSEG: 0xDBD2
-unsigned char *scr_decompressed = NULL;
-
-// KEH: DSEG: 0xDBD6
-static uint16_t word_DBD6;
 
 // KEH: DSEG: 0xDDDA
 static uint16_t word_DDDA;
@@ -303,14 +201,9 @@ static unsigned char *arch_bytes;
 // DSEG:0x3C84
 unsigned char *arch_offset;
 
-// KEH DSEG:0xBEE8
-static uint16_t word_BEE8 = 0;
-
 // KEH DSEG:0xCFC4
 static uint16_t game_ticks = 0;
 
-// KEH DSEG:0x1EC04
-static uint32_t dword_1EC04 = 0;
 // KEH DSEG:0x1E4BE
 static uint8_t byte_1E4BE = 0;
 // KEH DSEG:0x1F01A
@@ -339,7 +232,6 @@ static void sub_5691(int arg0, int arg1);
 static void sub_138D(int arg0);
 
 static void sub_1834(uint16_t cell, int arg2, int npc_num);
-static void set_party_position(int x, int y);
 static void sub_12E9(void);
 static void sub_1339(void);
 static void sub_7FA8(int x, int y);
@@ -362,7 +254,6 @@ static int16_t sub_7F34(uint16_t arg0, int x, int y);
 static int sub_6D6B(uint16_t arg0);
 static void sub_6D96(uint16_t arg0);
 static void sub_D6AA(void *ptr, uint16_t arg1);
-static void sub_22(int arg);
 
 static void do_title()
 {
@@ -1370,87 +1261,6 @@ static void show_welcome_message()
   print_wrapped_text("Welcome to the beautiful island of Florida!\r");
 }
 
-static void sub_104C4(int arg)
-{
-  if (word_00E6 == NULL) {
-    return;
-  }
-
-  uint16_t count = word_00E6->count;
-
-  if (count > 0) {
-    printf("%s: unimplemented, count = %d\n", __func__, count);
-  }
-}
-
-// KEH: seg000:0x8C
-// Loads and initializes map/area data for a given area index (arg0).
-// Caches the area index and map index to avoid redundant file loads.
-// Parses the map header to compute pointers for encounters, items, etc.
-static void sub_8C(int arg0)
-{
-  if (arg0 == byte_00EA) {
-    return;
-  }
-
-  save_level_map_if_dirty(byte_00EA);
-  byte_00EA = arg0;
-
-  uint16_t map_index = map_ids[arg0];
-  printf("%s: Loading map: %d\n", __func__, map_index);
-
-  // If map index changed, load the map data
-  if (word_00EC != map_index) {
-    word_00EC = map_index;
-
-    level_map_file = levels[map_index]->map_file;
-    level_scr_file = levels[map_index]->script_file;
-    level_ani_file = levels[map_index]->ani_file;
-    level_phys_label = levels[map_index]->disk_id;
-
-    read_file(level_map_file, level_map_offsets, 112);
-    read_file(level_scr_file, level_scr_bytes, 112);
-    read_file(level_ani_file, level_ani_bytes, 212);
-  }
-
-  // Load decompressed map data from level_map_file into level_map_large
-  // arg0_byte - 1 is the sub-index within the level_map_file file
-  indexed_record_rw(level_map_file, level_map_large, arg0 - 1, level_map_offsets, false);
-  printf("Level map large:\n");
-  hexdump(level_map_large, 32);
-
-  sub_104C4(arg0);
-
-  // Parse header relative offsets into absolute pointers within level_map_large.
-  // The map header at offset 0x404 has 5 uint16_t offsets, each added to the
-  // base of level_map_large to form a data pointer.
-  unsigned char *base = level_map_large;
-
-  // [0x404] encounter/event data inside level_map_large
-  word_D9B8 = *(uint16_t *)(base + 0x404);
-
-  // [0x406] used by sub_D8CD: array of 0x68-byte npc entries
-  npc_base = level_map_large + level_map->npc_offset;
-
-  // [0x408]
-  word_D9D4 = *(uint16_t *)(base + 0x408);
-
-  // [0x40A]
-  ptr_D1DE = level_map_large + *(uint16_t *)(base + 0x40A);
-
-  // [0x40C] encounter/item data
-  loot_data = level_map_large + level_map->loot_offset;
-
-  // Compute level_map_player_pos from party position
-  {
-    uint16_t map_width = level_map->map_width;
-    uint16_t tile_index = (uint16_t)(g_game_state.y_pos * map_width + g_game_state.x_pos);
-    level_map_player_pos = &level_map->cells[tile_index];
-  }
-
-  sub_22(arg0);
-}
-
 // Displays a boundary/blocked-movement message by index (1-based).
 // arg_0 == 0 does nothing.
 static const char *boundary_messages[] = {
@@ -1529,14 +1339,6 @@ static void sub_1834(uint16_t map_pos, int arg2, int npc_num)
   sub_1766();
 }
 
-// KEH: seg000:0x251E
-static void set_party_position(int x, int y)
-{
-  g_game_state.x_pos = x;
-  g_game_state.y_pos = y;
-  word_BEE8 = 0;
-  dword_1EC04 = 0;
-}
 
 // KEH: seg000:0x12E9
 static void sub_12E9(void)
@@ -1716,32 +1518,6 @@ static void sub_D6AA(void *ptr, uint16_t arg1)
   printf("%s: unimplemented\n", __func__);
 }
 
-// Loads level script?
-static void sub_22(int arg)
-{
-  g_cached_id[0] = 0xFFFF;
-  g_cached_id[1] = 0xFFFF;
-  g_cached_id[2] = 0xFFFF;
-
-  // We know indexed_record_rw can only read a max of 64k.
-  unsigned char *scr_data = (unsigned char *)malloc(1 << 16);
-
-  indexed_record_rw(level_scr_file, scr_data, arg - 1, level_scr_bytes, false);
-  hexdump(scr_data, 32);
-
-  // First two bytes are length?
-  word_DBD6 = *((uint16_t *)scr_data);
-  printf("Total uncompressed size: %d\n", word_DBD6);
-
-  if (scr_decompressed != NULL) {
-    free(scr_decompressed);
-  }
-  scr_decompressed = (unsigned char *)malloc(word_DBD6);
-  decompress(scr_data + 4, scr_decompressed, word_DBD6);
-  free(scr_data);
-
-  hexdump(scr_decompressed, 32);
-}
 
 void sub_7E5B(uint16_t val1, uint16_t var2, void *ud)
 {
@@ -2330,7 +2106,7 @@ static void sub_39FE(int arg1, int arg2)
 
   // KEH: seg000:2820 - sub_1BE equivalent
   // Load byte_1D15A and use it to index into a table, pass to sub_8C
-  sub_8C(0x1C);
+  sub_8C(g_game_state.map_stack[0]);
 
   show_welcome_message();
 
