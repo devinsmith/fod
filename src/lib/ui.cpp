@@ -1040,9 +1040,12 @@ void print_wrapped_text(const char *str)
 
 void draw_map_tile(uint16_t tile_id, int x, int y)
 {
-  int line_num = (y * 16) + 24;
-  int rows = 16;
-//  int cols = 4;
+  constexpr int kRows = 16;
+  constexpr int kRowBytes = 8; // 16 pixels at 4bpp
+  constexpr int kTileBytes = kRows * kRowBytes; // 128 bytes.
+  constexpr int kBorderPadding = 24;
+
+  const int line_num = (y * kRows) + kBorderPadding;
 
   uint16_t bx = 0;
   int sprite = tile_id & 0x7FF;
@@ -1069,10 +1072,10 @@ void draw_map_tile(uint16_t tile_id, int x, int y)
 
     overlay = ui_get_sprite_overlay(table_lookup);
     // Convert from segment:offset to absolute, then index.
-    overlay = (overlay * 16) / 128;
+    overlay = (overlay * 16) / kTileBytes;
   }
 
-  int offset = sprite * 128; // 8*16 bytes
+  int offset = sprite * kTileBytes; // 8*16 bytes
   if (bx > 0) {
     offset += bx;
   }
@@ -1087,9 +1090,9 @@ void draw_map_tile(uint16_t tile_id, int x, int y)
 
   // copy tile "sprite" over to scratch buffer.
   // tiles are stored in 8 x 16
-  for (int k = 0; k < rows; k++) {
+  for (int k = 0; k < kRows; k++) {
     // copy words from ds:si to es:di
-    memcpy(es, si, 8);
+    memcpy(es, si, kRowBytes);
     si += 8;
     es += 8;
 
@@ -1104,11 +1107,11 @@ void draw_map_tile(uint16_t tile_id, int x, int y)
     di += 4; // indentation
     int index = 0;
 
-    offset = overlay * 128; // 8*16 bytes
+    offset = overlay * kTileBytes; // 8*16 bytes
     si = tile_res->bytes + offset;
 
-    for (int j = 0; j < rows; j++) {
-      for (int k = 0; k < 8; k++) {
+    for (int j = 0; j < kRows; j++) {
+      for (int k = 0; k < kRowBytes; k++) {
         uint8_t al = *si;
         al &= 0xF0;
         if (al != 0) {

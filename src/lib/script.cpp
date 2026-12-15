@@ -546,6 +546,20 @@ static void sub_7140()
   ui_region_set_active(saved_region, false);
 }
 
+// KEH: seg000:0x98B1
+void sub_98B1(void)   // e.g. update_player_cell_ptr
+{
+  struct level_map *map = level_map;
+
+  uint32_t idx = (uint32_t)map->map_width * g_game_state.y_pos
+                 + g_game_state.x_pos;
+  struct map_cell *cell = &map->cells[idx];     // cells[] at +0x414, 8 bytes each
+
+  level_map_player_pos = cell;
+  dword_D9B4           = cell->script_offset;
+  word_D1D8            = 0;
+}
+
 #define TOKEN_MAX_ARGS 5
 #define TOKEN_BUF_LEN  (2 + TOKEN_MAX_ARGS)   // type, op, then up to 5 args
 
@@ -597,8 +611,49 @@ static enum script_result script_op_new_location(struct script_ctx *ctx)
       sub_8C(g->map_stack[g->map_depth]);
       set_party_position(g->map_x[g->map_depth], g->map_y[g->map_depth]);
     }
+  } else if (dest == 1) {
+    // teleport within this map
+    set_party_position(x, y);
+  } else {
+    uint16_t map = dest - 1;
+    uint16_t i;
+    bool found = false;
+
+    save_game_state();
+    g->map_x[g->map_depth] = g->x_pos;
+    g->map_y[g->map_depth] = g->y_pos;
+
+    for (i = 0; i <= g->map_depth; i++) {
+      if (g->map_stack[i] == map) {
+        found = true;
+        break;
+      }
+    }
+
+    if (found) {
+      g->map_depth = i;
+    } else {
+      g->map_stack[++g->map_depth] = map;
+    }
+
+    g->map_x[g->map_depth] = x;
+    g->map_y[g->map_depth] = y;
+
+    sub_8C(map);
+    set_party_position(g->map_x[g->map_depth],
+        g->map_y[g->map_depth]);
   }
 
+  if (mode == 2) {
+    sub_98B1();
+  } else {
+    word_D1D8 = 0xFFFF;
+  }
+
+  do_expand = false;
+  if (!bool_DAE6) {
+    redraw_map_view();
+  }
 
   return SCRIPT_RETURN_TRUE;
 }
