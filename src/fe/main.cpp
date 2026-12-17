@@ -16,10 +16,11 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-#include <stdio.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cctype>
+#include <cstdio>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
 #include "anim.h"
 #include "cmdmenu.h"
@@ -883,136 +884,120 @@ static void sub_0CE5(int current_char, int stat_id)
   sub_8F5(current_char, stat_id);
 }
 
+constexpr char CURSOR_CHAR = 0x1B;
+constexpr size_t MAX_PLAYER_NAME = 12;   // + cursor + NUL = name[14]
+
+static void set_cursor(char *name, size_t len)
+{
+  name[len] = CURSOR_CHAR;
+  name[len + 1] = '\0';
+}
+
 // seg000:0x0D75
 static int sub_D75(int current_char)
 {
   int var_A = 0;
 
+  g_enable_lowercase_input = true;
+
   sub_8F5(current_char, 0);
   sub_618(current_char, 1, 1);
 
-  size_t namelen = strlen(g_game_state.players[current_char].name);
-  uint8_t name_end = 0x1B;
-  g_game_state.players[current_char].name[namelen] = (char)name_end;
-  g_game_state.players[current_char].name[namelen + 1] = 0x00;
+  char *name = g_game_state.players[current_char].name;
+  size_t len = strnlen(name, MAX_PLAYER_NAME);
+  set_cursor(name, len);
+  char shown = 0; // tri-state: contains cursor glyph on screen or 0 to
+                  // force a redraw.
 
-  bool dirty = false;
-
-  unsigned int last_time = sys_ticks();
-  while (1) {
-    if (dirty) {
-      ui_region_refresh_active();
-      dirty = false;
-    }
-
-    // Check keyboard input buffer
-    uint8_t key = vga_pollkey(220);
-    if (key != 0 && key != 0xFE) {
-      // a key has been pressed.
-
-      // Special cases for different keys
-      if (key == 0xFF) {
-        // Escape key
-        g_game_state.players[current_char].name[namelen] = 0x00;
-        sub_618(current_char, 1, 1);
-        return current_char;
-      } else if (key == 0xFD) {
-        // Up arrow
-        var_A += 7;
-        var_A = var_A % 8;
-        sub_8F5(current_char, var_A);
-        dirty = true;
-      } else if (key == 0xFA) {
-        // Right arrow
-        sub_C58(current_char, var_A);
-        dirty = true;
-      } else if (key == 0xFB) {
-        // Left arrow
-        sub_0CE5(current_char, var_A);
-        dirty = true;
-      } else if (key == 0xFC) {
-        // Down arrow
-        var_A++;
-        var_A = var_A % 8;
-        sub_8F5(current_char, var_A);
-        dirty = true;
-      } else if (key >= 0x3B && key <= 0x3D) {
-        // Switch player with F1, F2, F3
-        int key_num = key - 0x3B;
-
-        if (key_num < g_game_state.party_size) {
-          int old_char = current_char;
-
-          active_profession = g_game_state.players[key_num].profession;
-          current_char = key_num;
-          word_0076 = 0;
-          draw_profession_skills();
-          sub_8F5(current_char, var_A);
-
-          g_game_state.players[old_char].name[namelen] = 0x00;
-          sub_618(current_char, 1, 1);
-
-          namelen = strlen(g_game_state.players[current_char].name);
-          name_end = 0x1B;
-          g_game_state.players[current_char].name[namelen] = (char)name_end;
-          g_game_state.players[current_char].name[namelen + 1] = 0x00;
-          dirty = true;
-        }
-      } else if (key == 0x08) {
-        if (namelen > 0) {
-          // Backspace
-          name_end = 0x1B;
-          g_game_state.players[current_char].name[namelen] = ' ';
-          g_game_state.players[current_char].name[namelen - 1] = (char)0x1B;
-
-          ui_region_print_str(g_game_state.players[current_char].name, 3, current_char);
-          dirty = true;
-          namelen--;
-        }
-      } else if (key >= 0x31 && key <= 0x35) {
-        // Switch profession (or re-roll) with 1, 2, 3, 4, 5
-        int new_prof = key - 0x31;
-        if (new_prof != active_profession) {
-          // Change profession
-          active_profession = new_prof;
-
-          init_player(current_char, active_profession);
-          draw_profession_skills();
-        }
-
-        // Reroll stats
-        set_con_val(current_char, active_profession);
-        sub_8F5(current_char, var_A);
-
-        sub_618(current_char, 1, 1);
-        ui_region_set_active(&unknown_2CA, false);
-        dirty = true;
-      } else {
-        if (namelen < 12) {
-          g_game_state.players[current_char].name[namelen] = (char)key;
-
-          namelen++;
-          dirty = true;
-          ui_region_print_str(g_game_state.players[current_char].name, 3, current_char);
-        }
+  for (;;) {
+    // Blink cursor until a key arrives (loc_DD5 / loc_E00)
+    while (!sys_kbhit()) {
+      char glyph = (bios_ticks() & 7) < 4 ? CURSOR_CHAR : ' ';
+      if (glyph != shown) {
+        name[len] = shown = glyph;
+        ui_region_print_str(name, 3, current_char);
+        ui_region_refresh_active();
       }
+      sys_delay(10); // don't spin the CPU
     }
 
-    unsigned int now_time = sys_ticks();
-    if (now_time - last_time >= 300) {
-      last_time = now_time;
+    uint8_t key = sys_readkey();
 
-      if (name_end == 0x1B) {
-        name_end = 0x20;
-      } else {
-        name_end = 0x1B;
+    switch (key) {
+    case KEY_ESC:
+      if (len == 0) break;
+      name[len] = '\0';
+      sub_618(current_char, 1, 1);
+      g_enable_lowercase_input = false;
+      return current_char;
+
+    case KEY_UP:
+      var_A = (var_A + 7) % 8;
+      sub_8F5(current_char, var_A);
+      break;
+
+    case KEY_DOWN:
+      var_A = (var_A + 1) % 8;
+      sub_8F5(current_char, var_A);
+      break;
+
+    case KEY_RIGHT: sub_C58(current_char, var_A); break;
+    case KEY_LEFT:  sub_0CE5(current_char, var_A); break;
+
+    case KEY_BKSP:
+      if (len == 0) break;
+      name[len] = ' ';            // erases the old cursor cell
+      name[len - 1] = CURSOR_CHAR;
+      ui_region_print_str(name, 3, current_char);
+      name[len] = '\0';
+      set_cursor(name, --len);
+      break;
+
+    case KEY_F1: case KEY_F2: case KEY_F3: {
+      // Switch player with F1, F2, F3
+      int next = key - KEY_F1;
+      if (next >= g_game_state.party_size) break;
+
+      current_char = next;
+      struct player_rec *p = &g_game_state.players[current_char];
+      active_profession = p->profession;
+      word_0076 = (p->gender & 3) == 1 ? 0 : 5;
+      draw_profession_skills();
+      sub_8F5(current_char, var_A);
+
+      name[len] = '\0';           // still the OLD player's name
+      sub_618(current_char, 1, 1);
+
+      name = p->name;
+      len = strnlen(name, MAX_PLAYER_NAME);
+      set_cursor(name, len);
+      break;
+    }
+
+    case '1': case '2': case '3': case '4': case '5': {
+      // Switch profession (or re-roll) with 1, 2, 3, 4, 5
+      int prof = key - '1';
+      if (prof != active_profession) {
+        active_profession = prof;
+        init_player(current_char, active_profession);
+        draw_profession_skills();
       }
-
-      g_game_state.players[current_char].name[namelen] = (char)name_end;
-      ui_region_print_str(g_game_state.players[current_char].name, 3, current_char);
-
-      ui_region_refresh_active();
+      set_con_val(current_char, active_profession);   // re-roll
+      sub_8F5(current_char, var_A);
+      sub_618(current_char, 1, 1);
+      ui_region_set_active(&unknown_2CA, false);
+      break;
     }
+
+    default:
+      if (len < MAX_PLAYER_NAME && (key == ' ' || (key < 0x80 && isalnum(key)))) {
+        name[len++] = static_cast<char>(key);
+        set_cursor(name, len);
+      }
+      break;
+    }
+
+    shown = 0;
   }
 }
 

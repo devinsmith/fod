@@ -19,8 +19,7 @@
 #ifndef PLAT_INTERFACE_H
 #define PLAT_INTERFACE_H
 
-#include <stdint.h>
-#include <stdbool.h>
+#include <cstdint>
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +54,10 @@ struct plat_driver {
 
 // Special keys returned by readkey
 enum {
+  KEY_BKSP    = 0x08,
+  KEY_F1      = 0x3B,
+  KEY_F2      = 0x3C,
+  KEY_F3      = 0x3D,
   KEY_RIGHT   = 0xFA,
   KEY_LEFT    = 0xFB,
   KEY_DOWN    = 0xFC,
@@ -62,6 +65,8 @@ enum {
   KEY_CONFIRM = 0xFE,   // Enter or Space
   KEY_ESC     = 0xFF,
 };
+
+extern bool g_enable_lowercase_input;
 
 #define KEY_FN_LO      0x3B   /* F1..F5 */
 #define KEY_FN_HI      0x3F

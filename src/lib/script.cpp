@@ -966,7 +966,6 @@ bool loc_98F4(uint16_t cell_val, int cmd_type, int party_idx, int arg4,
     return false;
   }
 
-  // vga_pollkey?
   do_expand = true;
   set_current_player_name(party_idx);
 

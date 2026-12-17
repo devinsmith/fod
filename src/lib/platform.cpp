@@ -31,6 +31,12 @@
 static struct plat_driver *sys_ctx = NULL;
 static bool sound_enabled = true;
 
+// Only during character creation is lowercase input allowed
+// in order to allow proper names. During the game, there's no more
+// text input, and input is made usually with single letter commands or
+// numbers.
+bool g_enable_lowercase_input = false;
+
 #define VGA_WIDTH 320
 #define VGA_HEIGHT 200
 
@@ -258,7 +264,9 @@ uint8_t sys_readkey(void)
       case 0x0D:
       case 0x20: result = KEY_CONFIRM; break;
       case 0x1B: result = KEY_ESC;     break;
-      default:   result = toupper_ascii(ch); break;
+      default:
+        result = g_enable_lowercase_input ? ch : toupper_ascii(ch);
+        break;
       }
     } else {
       uint8_t scan = sys_getch();       // extended key scancode
