@@ -23,6 +23,7 @@
 #include "game.h"
 #include "ui.h"
 
+// KEH: DSEG:0x00EE
 static uint32_t g_save_count = 0;
 
 // KEH DSEG:0xBEE8
@@ -63,6 +64,9 @@ bool load_game_state()
   // Make sure we read a full struct of data.
   if (n == sizeof(tmp) && tmp.save_count != 0) {
     g_game_state = tmp;
+    // Populate global variables.
+    // Part of keh.exe (sub_1BE)
+    g_save_count++;
     return true;
   }
 
@@ -136,6 +140,7 @@ bool load_game_state()
 }
 
 /* Save game state to disk1 */
+// KEH: seg000:0x8827
 bool save_game_state()
 {
   struct game_state *g = &g_game_state;

@@ -1038,97 +1038,54 @@ void print_wrapped_text(const char *str)
   }
 }
 
+// Draws one 16x16 map tile (4bpp, 8 bytes x 16 rows) into the scratch buffer,
+// then composites an optional sprite overlay (NPC/party member) on top.
+// KEH.EXE: seg000:E098
 void draw_map_tile(uint16_t tile_id, int x, int y)
 {
-  constexpr int kRows = 16;
-  constexpr int kRowBytes = 8; // 16 pixels at 4bpp
-  constexpr int kTileBytes = kRows * kRowBytes; // 128 bytes.
-  constexpr int kBorderPadding = 24;
+  constexpr int      kRows        = 16;
+  constexpr int      kRowBytes    = 8;                      // 16 pixels at 4bpp
+  constexpr int      kScreenPitch = 160;                    // 320 pixels at 4bpp
+  constexpr int      kTileBytes   = kRows * kRowBytes;      // 128
+  constexpr unsigned kNumTiles    = 1000;
+  constexpr int      kTopMargin   = 24;                     // lines above the map
+  constexpr int      kLeftIndent  = 4;                      // bytes (8 pixels)
 
-  const int line_num = (y * kRows) + kBorderPadding;
+  // Low 11 bits select the base tile.
+  const unsigned tile = tile_id & 0x7FF;
+  assert(tile < kNumTiles);
 
-  uint16_t bx = 0;
-  int sprite = tile_id & 0x7FF;
-  int overlay = 0;
+  // High 5 bits select an overlay (0 = none).
+  const unsigned overlay_index = tile_id >> 11;
 
-  if (sprite >= 512) {
-    sprite -= 512;
-    bx = 0x1000;
-    printf("%s: 0xE0A7 unhandled, tile_id = 0x%04X 0x%04X %d %d\n", __func__,
-        tile_id, tile_id & 0xF800, x, y);
+  const int line_num = y * kRows + kTopMargin;
+  uint8_t *const origin =
+    scratch + get_160_offset(line_num) + x * kRowBytes + kLeftIndent;
+
+  // Base tile: opaque copy.
+  const uint8_t *src = tile_res->bytes + tile * kTileBytes;
+  uint8_t *dst = origin;
+  for (int row = 0; row < kRows; ++row) {
+    memcpy(dst, src, kRowBytes);
+    src += kRowBytes;
+    dst += kScreenPitch;
   }
 
-  // NPCs and other characters are rendered as sprite overlays on top of the
-  // tile map.
-  if (tile_id >= 0x800) {
-    // Calculate overlay.
-    uint16_t mask = tile_id & 0xF800;
-    uint16_t mask_flipped = (mask & 0xFF) << 8 | mask >> 8;
-    int table_lookup = mask_flipped >> 3;
-    if (table_lookup > 20) {
-      printf("%s: Overlay too large, check 0xE0E4\n", __func__);
-      table_lookup = 20;
+  if (overlay_index == 0)
+    return;
+
+  // The overlay table holds offsets in 16-byte paragraphs.
+  src = tile_res->bytes + ui_get_sprite_overlay(overlay_index) * 16;
+  dst = origin;
+  for (int row = 0; row < kRows; ++row) {
+    for (int col = 0; col < kRowBytes; ++col) {
+      // Each byte holds two pixels; colour 0 is transparent.
+      const uint8_t pixels = *src++;
+      const uint8_t mask = ((pixels & 0xF0) ? 0xF0 : 0x00) |
+                            ((pixels & 0x0F) ? 0x0F : 0x00);
+      dst[col] = (dst[col] & ~mask) | pixels;
     }
-
-    overlay = ui_get_sprite_overlay(table_lookup);
-    // Convert from segment:offset to absolute, then index.
-    overlay = (overlay * 16) / kTileBytes;
-  }
-
-  int offset = sprite * kTileBytes; // 8*16 bytes
-  if (bx > 0) {
-    offset += bx;
-  }
-
-  unsigned char *es = scratch;
-  uint16_t di = get_160_offset(line_num);
-  di += (x << 3);
-  di += 4; // indentation
-  es += di;
-
-  unsigned char *si = tile_res->bytes + offset;
-
-  // copy tile "sprite" over to scratch buffer.
-  // tiles are stored in 8 x 16
-  for (int k = 0; k < kRows; k++) {
-    // copy words from ds:si to es:di
-    memcpy(es, si, kRowBytes);
-    si += 8;
-    es += 8;
-
-    es += 0x98; // next line
-  }
-
-  if (overlay > 0) {
-    // KEH: 0xE10E
-    es = scratch;
-    di = get_160_offset(line_num);
-    di += (x << 3);
-    di += 4; // indentation
-    int index = 0;
-
-    offset = overlay * kTileBytes; // 8*16 bytes
-    si = tile_res->bytes + offset;
-
-    for (int j = 0; j < kRows; j++) {
-      for (int k = 0; k < kRowBytes; k++) {
-        uint8_t al = *si;
-        al &= 0xF0;
-        if (al != 0) {
-          es[di] &= 0x0F;
-          es[di] |= al;
-        }
-        index++;
-        al = *si++;
-        al &= 0x0F;
-        if (al != 0) {
-          es[di] &= 0xF0;
-          es[di] |= al;
-        }
-        di++;
-      }
-      di += 0x98; // next line
-    }
+    dst += kScreenPitch;
   }
 }
 
