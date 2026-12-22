@@ -960,8 +960,8 @@ static int sub_CBDF(int player_idx)
     result = sub_B95(g_game_state.x_pos, g_game_state.y_pos);
   }
 
-  p->unknown_148 = result;
-  if (p->unknown_148 != 0) {
+  p->target_cell_idx = result;
+  if (p->target_cell_idx != 0) {
     return player_idx;
   }
   return -1;

@@ -1280,19 +1280,18 @@ static int is_walkable(int x, int y)
     return 0;
   }
 
-  uint16_t map_width = level_map->map_width;
-  int si = (y * map_width + x) << 3;
-  if (!(level_map_large[0x416 + si] & 1))
+  struct map_cell *cell = map_cell_at(level_map, x, y);
+  if (!(cell->b2 & 1))
     return 0;
 
-  int count = level_map_large[9];
+  int count = level_map->npc_count;
   for (int i = 0; i < count; i++) {
     unsigned char *entry = npc_base + (i * 0x68);
     if (entry[0x5B] == (uint8_t)x && entry[0x5C] == (uint8_t)y)
       return 0;
   }
 
-  count = level_map_large[0xB];
+  count = level_map->creature_count;
   for (int i = 0; i < count; i++) {
     unsigned char *entry = ptr_D1DE + (i * 0x66);
     if ((entry[9] & 0xF) != 0 && entry[2] == (uint8_t)x && entry[3] == (uint8_t)y)
@@ -1364,15 +1363,18 @@ static int sub_54D6(void)
 }
 
 // KEH: seg000:7685
-static int sub_7685()
+static bool sub_7685()
 {
-  int var_2 = 0;
+  bool spawned = false;
 
-  if (level_map_large[8] != 0) {
-    printf("%s unhandled, level_map 8, not 0\n", __func__);
+  if (level_map->spawn_count == 0) {
+    return false;
   }
 
-  return var_2;
+  printf("%s unhandled, spawn count: %d, not 0, %d\n", __func__,
+        level_map->spawn_count, level_map->spawn_pct);
+
+  return spawned;
 }
 
 // KEH: seg000:0x1339
@@ -1383,7 +1385,7 @@ static void sub_1339(void)
   word_DDDA = sub_4F1A(0);
 
   if (word_DDDA == 0) {
-    if (sub_7685() != 0) {
+    if (sub_7685()) {
       printf("%s: unimplemented (0x1356)\n", __func__);
     }
     // 0x136F
@@ -1409,7 +1411,7 @@ static void sub_EF7(void)
 
   // Process NPC encounters (ptr_D206, entry size 0x68)
   {
-    uint8_t npc_count = level_map_large[9];
+    uint8_t npc_count = level_map->npc_count;
 
     for (int i = 0; i < npc_count; i++) {
       unsigned char *entry = npc_base + (i * 0x68);
@@ -1433,7 +1435,7 @@ static void sub_EF7(void)
 
   // Process creature encounters (ptr_D1DE, entry size 0x66)
   {
-    uint8_t creature_count = level_map_large[0x0B];
+    uint8_t creature_count = level_map->creature_count;
 
     for (int i = 0; i < creature_count; i++) {
       unsigned char *entry = ptr_D1DE + (i * 0x66);
@@ -1529,11 +1531,7 @@ static void sub_7FA8(int x, int y)
   uint16_t item_id; // var_16;
   struct loot_entry *entry;
 
-  // Calculate tile entry offset from level_map_large
-  // offset = (y * map_width + x) * 8 + 0x414
-  uint16_t map_width = level_map->map_width;
-  uint16_t tile_offset = y * map_width + x;
-  level_map_player_pos = &level_map->cells[tile_offset];
+  level_map_player_pos = map_cell_at(level_map, x, y);
 
   // Check if this tile has the loot (bit 7 of byte at offset +2)
   if ((level_map_player_pos->b2 & 0x80) == 0) {
@@ -1994,8 +1992,8 @@ static void sub_253F(int direction, int arg2)
 
   set_direction(direction);
 
-  if (local_x >= 0 && local_x < ((uint16_t *)&level_map_large)[0] &&
-      local_y >= 0 && local_y < ((uint16_t *)&level_map_large)[1]) {
+  if (local_x >= 0 && local_x < level_map->map_width &&
+      local_y >= 0 && local_y < level_map->map_height) {
 
     // CSEG:0x262A
     byte_D1E3 = g_game_state.x_pos;
@@ -2006,7 +2004,7 @@ static void sub_253F(int direction, int arg2)
     map_width *= g_game_state.y_pos;
     map_width += g_game_state.x_pos;
 
-    level_map_player_pos = &level_map->cells[map_width];
+    level_map_player_pos = map_cell_at(level_map, g_game_state.x_pos, g_game_state.y_pos);
     struct map_cell *saved_pos = level_map_player_pos;
 
     // byte_CDAE = 1;
@@ -2019,7 +2017,7 @@ static void sub_253F(int direction, int arg2)
     uint16_t new_offset = level_map->map_width;
     new_offset *= local_y;
     new_offset += local_x;
-    level_map_player_pos = &level_map->cells[new_offset];
+    level_map_player_pos = map_cell_at(level_map, local_x, local_y);
 
     // Check if position changed
     bool position_changed = (saved_pos != level_map_player_pos);
@@ -2036,11 +2034,11 @@ static void sub_253F(int direction, int arg2)
       uint16_t final_offset = level_map->map_width;
       final_offset *= local_y;
       final_offset += local_x;
-      level_map_player_pos = &level_map->cells[final_offset];
+      level_map_player_pos = map_cell_at(level_map, local_x, local_y);
 
       // 0x26F3
       // Loop through ptr_D206 to find NPC at local_x, local_y
-      int npc_count = level_map_large[9];
+      int npc_count = level_map->npc_count;
       for (int i = 0; i < npc_count; i++) {
         unsigned char *entry = npc_base + (i * 0x68);
         if (entry[0x5B] == (uint8_t)local_x && entry[0x5C] == (uint8_t)local_y) {
@@ -2069,7 +2067,7 @@ static void sub_253F(int direction, int arg2)
 
     sub_7FA8(g_game_state.x_pos, g_game_state.y_pos);
   } else {
-    print_movement_msg(level_map_large[0x0D]);
+    print_movement_msg(level_map->boundary_msg);
     sub_138D(0);
     return;
   }
@@ -2254,7 +2252,7 @@ static void sub_189E(int player_idx, uint8_t arg2, uint16_t mode, uint8_t arg6)
 {
   struct player_rec *p = &g_game_state.players[player_idx];
 
-  struct map_cell *cell = &level_map->cells[p->unknown_148];
+  struct map_cell *cell = map_cell_idx(level_map, p->target_cell_idx);
 
   bool ok = loc_98F4(cell->script_offset, mode, player_idx, p->cmd_arg, arg2);
   if (ok) {
@@ -2356,7 +2354,7 @@ static int sub_4F1A(int arg0)
   var_0E = 0;
 
   // Jump to 0x5068
-  int num_npcs = level_map_large[9];
+  int num_npcs = level_map->npc_count;
   //hexdump(ptr_D206, 32);
 
   // Check NPC interactions.
@@ -2370,7 +2368,7 @@ static int sub_4F1A(int arg0)
   }
 
   // LOC: 50E4
-  int num_creatures = level_map_large[0xB];
+  int num_creatures = level_map->creature_count;
   //hexdump(ptr_D1DE, 32);
   for (int i = 0; i < num_creatures; i++) {
     // Each creature is 0x66 bytes.

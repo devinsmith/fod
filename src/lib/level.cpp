@@ -117,7 +117,7 @@ static unsigned char level_scr_bytes[256];
 // KEH: DSEG: 0xDBD2
 unsigned char *scr_decompressed = NULL;
 
-unsigned char *level_map_large = NULL;
+static unsigned char *level_map_large = NULL;
 struct level_map *level_map;
 
 // KEH: DSEG: 0xD284
@@ -155,13 +155,31 @@ void save_level_map_if_dirty(int level)
 #define CELL_HI5_SHIFT 11
 #define CELL_HI5_MASK  0xF800u
 
+#define CELL_MAP_OFFSET 0x414
+
+static inline struct map_cell *lm_cells()
+{
+  return (struct map_cell *)(level_map_large + CELL_MAP_OFFSET);
+}
+
 // Returns the cell at (x, y), or NULL if out of range.
-static inline struct map_cell *map_cell_at(struct level_map *m, int x, int y)
+struct map_cell *map_cell_at(struct level_map *m, int x, int y)
 {
   if (x < 0 || x >= m->map_width || y < 0 || y >= m->map_height) {
     return NULL;
   }
-  return &m->cells[(size_t)y * m->map_width + x];
+
+  return &lm_cells()[y * m->map_width + x];
+}
+
+struct map_cell *map_cell_idx(struct level_map *m, int idx)
+{
+  int max = m->map_width * m->map_height;
+  if (idx < 0 || idx > max) {
+    return NULL;
+  }
+
+  return &lm_cells()[idx];
 }
 
 static inline void cell_set_value(struct map_cell *c, uint16_t val)
@@ -241,6 +259,24 @@ void level_map_free()
 {
   free(level_map_large);
 }
+
+#if 0
+static struct level_map *lm_hdr()
+{
+  return (struct level_map *)level_map_large;
+}
+#endif
+
+#if 0
+static inline struct map_cell *lm_cells(const struct level_map_ref *m)
+{ return (struct map_cell *)(m->base + 0x414); }
+
+static inline struct map_cell *lm_cell(const struct level_map_ref *m, int x, int y)
+{
+    struct level_map_header *h = lm_hdr(m);
+    return &lm_cells(m)[y * h->map_width + x];
+}
+#endif
 
 // KEH: seg001:04C4
 static void apply_map_patches(int arg)
@@ -342,11 +378,7 @@ void sub_8C(int arg0)
   loot_data = level_map_large + level_map->loot_offset;
 
   // Compute level_map_player_pos from party position
-  {
-    uint16_t map_width = level_map->map_width;
-    uint16_t tile_index = (uint16_t)(g_game_state.y_pos * map_width + g_game_state.x_pos);
-    level_map_player_pos = &level_map->cells[tile_index];
-  }
+  level_map_player_pos = map_cell_at(level_map, g_game_state.x_pos, g_game_state.y_pos);
 
   sub_22(arg0);
 }

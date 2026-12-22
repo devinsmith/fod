@@ -1298,8 +1298,7 @@ void build_map_display()
         continue;
       }
 
-      const struct map_cell *cell =
-          &level_map->cells[(size_t)map_y * map_w + map_x];
+      const struct map_cell *cell = map_cell_at(level_map, map_x, map_y);
 
       // DCE9
       *di++ = cell_to_display_tile(cell);

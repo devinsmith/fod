@@ -170,7 +170,7 @@ struct player_rec {
   uint8_t selected_item;   // 0x147
 
   // Contains segment:offset of level map cell
-  uint32_t unknown_148;    // 0x148-0x14B
+  uint32_t target_cell_idx;    // 0x148-0x14B
 } __attribute__((packed));
 
 static_assert(offsetof(struct player_rec, profession) == 0x0E, "profession");

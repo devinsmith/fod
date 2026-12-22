@@ -47,8 +47,8 @@ struct level_map {
   uint16_t map_height;       // 0x02 - tiles high
   uint16_t filler_tile;      // 0x04 - tile used for out-of-bounds display
   uint8_t  minute_inc;       // 0x06 - minute advancement per tick on overworld
-  uint8_t  unknown_07;       // 0x07
-  uint8_t  unknown_08;       // 0x08
+  uint8_t  spawn_pct;        // 0x07
+  uint8_t  spawn_count;      // 0x08
   uint8_t  npc_count;        // 0x09 - number of NPC entries
   uint8_t  unknown_0A;       // 0x0A
   uint8_t  creature_count;   // 0x0B - number of creature entries (ptr_D1DE)
@@ -60,24 +60,25 @@ struct level_map {
   uint16_t unknown_404;
   uint16_t npc_offset;       // 0x406
   uint16_t offset_408;       // 0x408
-  uint16_t offset_40A;       // 0x40A
+  uint16_t creature_offset;  // 0x40A
   uint16_t loot_offset;      // 0x40C
-  uint16_t unknown_40E[3];   // 0x40E, 0x410, 0x412: maybe more offsets
-  struct map_cell cells[];   // 0x414
+  uint16_t unknown_40E[3];   // 0x40E, 0x410, 0x412: maybe more offsets?
+                             // A variable number of cells start at 0x414
 };
 
 static_assert(offsetof(struct level_map, boundary_msg)   == 0x0D,  "boundary_msg");
 static_assert(offsetof(struct level_map, npc_stored)     == 0x1E,  "npc_stored");
 static_assert(offsetof(struct level_map, npc_offset)     == 0x406, "npc_offset");
-static_assert(offsetof(struct level_map, cells)          == 0x414, "cells");
+//static_assert(offsetof(struct level_map, cells)          == 0x414, "cells");
 
-extern unsigned char *level_map_large;
 extern struct level_map *level_map;
 extern const char *level_map_file;
 extern unsigned char level_map_offsets[256];
 extern struct map_cell *level_map_player_pos;
 extern unsigned char *loot_data;
 
+struct map_cell *map_cell_at(struct level_map *m, int x, int y);
+struct map_cell *map_cell_idx(struct level_map *m, int idx);
 void level_set_cell(int x, int y, uint16_t val);
 void level_set_cell_nearby(int radius, int x, int y, uint16_t val);
 void level_mark_entity_cells();

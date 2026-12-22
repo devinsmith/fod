@@ -189,7 +189,7 @@ bool str_table_prompt_yn(uint16_t index, char_cursor *data)
 // Returns the base pointer to the NPC or NULL if none match.
 unsigned char *sub_8B08(uint16_t id, uint16_t *out_index)
 {
-  uint8_t npc_count = level_map_large[9];
+  uint8_t npc_count = level_map->npc_count;
 
   for (uint16_t i = 0; i < npc_count; i++) {
     unsigned char *entry = npc_base + (i * 0x68);
@@ -549,11 +549,7 @@ static void sub_7140()
 // KEH: seg000:0x98B1
 void sub_98B1(void)   // e.g. update_player_cell_ptr
 {
-  struct level_map *map = level_map;
-
-  uint32_t idx = (uint32_t)map->map_width * g_game_state.y_pos
-                 + g_game_state.x_pos;
-  struct map_cell *cell = &map->cells[idx];     // cells[] at +0x414, 8 bytes each
+  struct map_cell *cell = map_cell_at(level_map, g_game_state.x_pos, g_game_state.y_pos);
 
   level_map_player_pos = cell;
   dword_D9B4           = cell->script_offset;
