@@ -117,7 +117,7 @@ static unsigned char level_scr_bytes[256];
 // KEH: DSEG: 0xDBD2
 unsigned char *scr_decompressed = NULL;
 
-static unsigned char *level_map_large = NULL;
+static unsigned char *level_map_base = NULL;
 struct level_map *level_map;
 
 // KEH: DSEG: 0xD284
@@ -143,12 +143,12 @@ void save_level_map_if_dirty(int level)
     return;
   }
 
-  if (!(level_map_large[5] & 0x80)) {
+  if (!(level_map_base[5] & 0x80)) {
     return;
   }
 
-  level_map_large[5] &= 0x7F;
-  indexed_record_rw(level_map_file, level_map_large, level - 1,
+  level_map_base[5] &= 0x7F;
+  indexed_record_rw(level_map_file, level_map_base, level - 1,
       level_map_offsets, true);
 }
 
@@ -159,7 +159,7 @@ void save_level_map_if_dirty(int level)
 
 static inline struct map_cell *lm_cells()
 {
-  return (struct map_cell *)(level_map_large + CELL_MAP_OFFSET);
+  return (struct map_cell *)(level_map_base + CELL_MAP_OFFSET);
 }
 
 // Returns the cell at (x, y), or NULL if out of range.
@@ -192,7 +192,7 @@ static inline void cell_set_value(struct map_cell *c, uint16_t val)
 // Set the 5 bit field (bits 11-15 of word0) of the cell at (x, y)
 void level_set_cell(int x, int y, uint16_t val)
 {
-  struct map_cell *cell = map_cell_at(level_map, x, y);   // map = (struct level_map *)level_map_large
+  struct map_cell *cell = map_cell_at(level_map, x, y);   // map = (struct level_map *)level_map_base
   if (!cell) {
     return;
   }
@@ -251,32 +251,14 @@ void level_mark_entity_cells()
 void level_map_init()
 {
   // It's unclear how large this should be.
-  level_map_large = (unsigned char *)malloc(0x10000);
-  level_map = (struct level_map *)level_map_large;
+  level_map_base = (unsigned char *)malloc(0x10000);
+  level_map = (struct level_map *)level_map_base;
 }
 
 void level_map_free()
 {
-  free(level_map_large);
+  free(level_map_base);
 }
-
-#if 0
-static struct level_map *lm_hdr()
-{
-  return (struct level_map *)level_map_large;
-}
-#endif
-
-#if 0
-static inline struct map_cell *lm_cells(const struct level_map_ref *m)
-{ return (struct map_cell *)(m->base + 0x414); }
-
-static inline struct map_cell *lm_cell(const struct level_map_ref *m, int x, int y)
-{
-    struct level_map_header *h = lm_hdr(m);
-    return &lm_cells(m)[y * h->map_width + x];
-}
-#endif
 
 // KEH: seg001:04C4
 static void apply_map_patches(int arg)
@@ -290,6 +272,12 @@ static void apply_map_patches(int arg)
   if (count > 0) {
     printf("%s: unimplemented, count = %d\n", __func__, count);
   }
+}
+
+struct creature_rec *lm_creature(int idx)
+{
+  size_t off = (size_t)level_map->creature_offset + (size_t)idx * sizeof(struct creature_rec);
+  return (struct creature_rec *)(level_map_base + off);
 }
 
 // Loads level script?
@@ -349,33 +337,33 @@ void sub_8C(int arg0)
     read_file(level_ani_file, level_ani_bytes, 212);
   }
 
-  // Load decompressed map data from level_map_file into level_map_large
+  // Load decompressed map data from level_map_file into level_map_base
   // arg0_byte - 1 is the sub-index within the level_map_file file
-  indexed_record_rw(level_map_file, level_map_large, arg0 - 1, level_map_offsets, false);
+  indexed_record_rw(level_map_file, level_map_base, arg0 - 1, level_map_offsets, false);
   printf("Level map large:\n");
-  hexdump(level_map_large, 32);
+  hexdump(level_map_base, 32);
 
   apply_map_patches(arg0);
 
-  // Parse header relative offsets into absolute pointers within level_map_large.
+  // Parse header relative offsets into absolute pointers within level_map_base.
   // The map header at offset 0x404 has 5 uint16_t offsets, each added to the
-  // base of level_map_large to form a data pointer.
-  unsigned char *base = level_map_large;
+  // base of level_map_base to form a data pointer.
+  unsigned char *base = level_map_base;
 
-  // [0x404] encounter/event data inside level_map_large
+  // [0x404] encounter/event data inside level_map_base
   word_D9B8 = level_map->unknown_404;
 
   // [0x406] used by sub_D8CD: array of 0x68-byte npc entries
-  npc_base = level_map_large + level_map->npc_offset;
+  npc_base = level_map_base + level_map->npc_offset;
 
   // [0x408]
   word_D9D4 = level_map->offset_408;
 
   // [0x40A]
-  ptr_D1DE = level_map_large + *(uint16_t *)(base + 0x40A);
+  ptr_D1DE = level_map_base + *(uint16_t *)(base + 0x40A);
 
   // [0x40C] encounter/item data
-  loot_data = level_map_large + level_map->loot_offset;
+  loot_data = level_map_base + level_map->loot_offset;
 
   // Compute level_map_player_pos from party position
   level_map_player_pos = map_cell_at(level_map, g_game_state.x_pos, g_game_state.y_pos);

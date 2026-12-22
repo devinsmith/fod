@@ -38,7 +38,7 @@ struct map_cell {
   uint8_t b3;
   uint16_t w4;
   uint16_t script_offset;
-};
+} __attribute__((packed));
 
 static_assert(sizeof(struct map_cell) == 8, "map_cell must be 8 bytes");
 
@@ -64,18 +64,36 @@ struct level_map {
   uint16_t loot_offset;      // 0x40C
   uint16_t unknown_40E[3];   // 0x40E, 0x410, 0x412: maybe more offsets?
                              // A variable number of cells start at 0x414
-};
+} __attribute__((packed));
 
 static_assert(offsetof(struct level_map, boundary_msg)   == 0x0D,  "boundary_msg");
 static_assert(offsetof(struct level_map, npc_stored)     == 0x1E,  "npc_stored");
 static_assert(offsetof(struct level_map, npc_offset)     == 0x406, "npc_offset");
-//static_assert(offsetof(struct level_map, cells)          == 0x414, "cells");
+
+#define CREATURE_SIZE    0x66
+
+struct creature_rec {        // 0x66 bytes, packed
+  uint8_t  x;                // 0x00
+  uint8_t  y;                // 0x01
+  int8_t   unknown_02;       // 0x02  passed to sub_2AB2 on eviction
+  int8_t   unknown_03;       // 0x03  passed to sub_2AB2 on eviction
+  uint8_t  unknown_04;       // 0x04
+  uint8_t  unknown_05;       // 0x05
+  uint8_t  unknown_06[7];    // 0x06
+  uint8_t  ttl;              // 0x0D  0 = empty, 0xFF = just spawned
+  uint8_t  rest[CREATURE_SIZE - 0x0E];
+} __attribute__((packed));
+
+static_assert(offsetof(struct creature_rec, ttl)   == 0x0D,  "ttl");
+static_assert(sizeof(struct creature_rec) == 0x66, "creature_rec must be 0x66 bytes");
 
 extern struct level_map *level_map;
 extern const char *level_map_file;
 extern unsigned char level_map_offsets[256];
 extern struct map_cell *level_map_player_pos;
 extern unsigned char *loot_data;
+
+struct creature_rec *lm_creature(int idx);
 
 struct map_cell *map_cell_at(struct level_map *m, int x, int y);
 struct map_cell *map_cell_idx(struct level_map *m, int idx);

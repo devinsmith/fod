@@ -42,8 +42,8 @@ struct game_state {
   uint8_t minute; // 0x09
 
   // Coordinates of the party on the map.
-  uint16_t x_pos; // 0x0A-0x0B
-  uint16_t y_pos; // 0x0C-0x0D
+  int16_t x_pos; // 0x0A-0x0B
+  int16_t y_pos; // 0x0C-0x0D
 
   uint32_t money; // 0x0E-0x11 (shared among all party members)
 

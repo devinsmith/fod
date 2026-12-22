@@ -1362,13 +1362,58 @@ static int sub_54D6(void)
   return result;
 }
 
+struct dir_off { int16_t dx, dy; };
+static const struct dir_off dir8_table[8] = {
+    {  0, -1 }, {  0,  1 }, { -1,  0 }, {  1,  0 },   // N S W E
+    { -1, -1 }, {  1, -1 }, { -1,  1 }, {  1,  1 },   // NW NE SW SE
+};
+
+#define CREATURE_SLOTS   8
+
 // KEH: seg000:7685
-static bool sub_7685()
+static bool spawn_creature()
 {
   bool spawned = false;
 
   if (level_map->spawn_count == 0) {
     return false;
+  }
+
+  int rnd = game_random_range(1, 100);
+  if (level_map->spawn_pct < rnd) {
+    return false;
+  }
+
+  int dir = game_random_range(0, 7);
+  bool found = false;
+
+  for (int tries = 0; tries < 8; tries++) {
+    if (is_walkable(
+          g_game_state.x_pos + dir8_table[dir].dx,
+          g_game_state.y_pos + dir8_table[dir].dy)) {
+      found = true;
+      break;
+    }
+    dir = (dir + 1) % 8;
+  }
+
+  if (!found) {
+    return false;
+  }
+
+  // pick the slot with the lowest ttl (first wins ties)
+  int best = 0;
+  uint8_t best_ttl = 0xFF;
+  for (int i = 0; i < CREATURE_SLOTS; i++) {
+    struct creature_rec *creature = lm_creature(i);
+    if (creature->ttl < best_ttl) {
+      best_ttl = creature->ttl;
+      best = i;
+    }
+  }
+  struct creature_rec *slot = lm_creature(best);
+  if (slot->ttl != 0) {
+    // sub_2AB2(slo
   }
 
   printf("%s unhandled, spawn count: %d, not 0, %d\n", __func__,
@@ -1385,7 +1430,7 @@ static void sub_1339(void)
   word_DDDA = sub_4F1A(0);
 
   if (word_DDDA == 0) {
-    if (sub_7685()) {
+    if (spawn_creature()) {
       printf("%s: unimplemented (0x1356)\n", __func__);
     }
     // 0x136F
