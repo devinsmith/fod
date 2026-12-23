@@ -822,6 +822,14 @@ static enum script_result script_op_party_menu(struct script_ctx *ctx)
   return SCRIPT_CONTINUE;
 }
 
+// 0x4A - Show a picture
+// KEH: seg000:0xB19D
+static enum script_result script_op_show_picture(struct script_ctx *ctx)
+{
+  ui_show_picture(ctx->token[2]);
+  return SCRIPT_CONTINUE;
+}
+
 typedef enum script_result (*script_op_fn)(struct script_ctx *);
 
 // Opcode dispatch table, indexed by the token operation byte (ctx.token[1]).
@@ -900,6 +908,10 @@ static const script_op_fn script_op_table[] = {
   /* 0x46 */ nullptr,
   /* 0x47 */ nullptr,
   /* 0x48 */ script_op_party_menu,
+  /* 0x49 */ nullptr, // 0xB185
+  /* 0x4A */ nullptr, // 0xB19D
+  /* 0x4B */ nullptr, // 0xAF85
+  /* 0x4C */ nullptr, // 0xA0E9
 };
 
 #define SCRIPT_OP_COUNT (sizeof(script_op_table) / sizeof(script_op_table[0]))

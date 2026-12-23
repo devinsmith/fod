@@ -146,6 +146,7 @@ uint16_t ui_get_sprite_overlay(int lookup);
 void ui_set_sprite_overlay(int idx, uint16_t val);
 void sub_B3DF(int arg);
 void sub_47D8(bool refresh_now, bool extra);
+void ui_show_picture(int picture);
 
 #ifdef __cplusplus
 }

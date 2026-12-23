@@ -331,9 +331,9 @@ struct monster_group *level_get_monster_group(int idx)
 // Loads level script?
 void sub_22(int arg)
 {
-  g_cached_id[0] = 0xFFFF;
-  g_cached_id[1] = 0xFFFF;
-  g_cached_id[2] = 0xFFFF;
+  for (int i = 0; i < 3; i++) {
+    g_cached_id[i] = 0xFFFF;
+  }
 
   // We know indexed_record_rw can only read a max of 64k.
   unsigned char *scr_data = (unsigned char *)malloc(1 << 16);

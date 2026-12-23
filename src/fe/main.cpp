@@ -2144,8 +2144,7 @@ static void sub_39FE(int arg1, int arg2)
   level_map_init();
 
   // KEH: seg000:2820 - sub_1BE equivalent
-  // Load byte_1D15A and use it to index into a table, pass to sub_8C
-  sub_8C(g_game_state.map_stack[0]);
+  sub_8C(g_game_state.map_stack[g_game_state.map_depth]);
 
   show_welcome_message();
 

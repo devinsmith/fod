@@ -141,6 +141,21 @@ struct resource *resource_load(enum resource_file rfile, long offset, size_t sz)
   case RESOURCE_HDSPCT:
     fname = "hdspct";
     break;
+  case RESOURCE_FPICT:
+    fname = "fpict";
+    compressed = true;
+    break;
+  case RESOURCE_DPICT:
+    fname = "dpict";
+    compressed = true;
+    break;
+  case RESOURCE_KPICT:
+    fname = "kpict";
+    compressed = true;
+    break;
+  case RESOURCE_EPICT:
+    fname = "epict";
+    compressed = true;
   default:
     break;
   }

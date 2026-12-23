@@ -31,6 +31,8 @@
 #include "tables.h"
 #include "ui.h"
 
+#define ROW_STRIDE 0xA0
+
 extern unsigned char *scratch;
 
 // DSEG:0x074F
@@ -590,7 +592,7 @@ void screen_draw(const unsigned char *bytes)
 
     ui_draw_80_line(src, dest);
     src += 80;
-    dest += 160;
+    dest += ROW_STRIDE;
   }
 
   vga_update();
@@ -851,8 +853,6 @@ static void plot_font_str(const char *str, int len)
     si->cursor_index_x++;
   }
 }
-
-#define ROW_STRIDE 0xA0
 
 // KEH: seg000:0xE18D scrolls the region up 8 rows (one text line), animated.
 void ui_region_scroll_line(const struct ui_region *r)
@@ -1409,6 +1409,23 @@ static struct ui_region *player_regions[] = {
   &player_f5_region
 };
 
+// KEH: seg000:0xE2B8
+void ui_rect_invert(struct ui_rect *r, bool refresh)
+{
+  uint8_t *row = scratch + r->y_pos * ROW_STRIDE + r->x_pos;
+  unsigned bytes = r->width & ~1u;  /* original XORs width/2 words */
+
+  for (unsigned y = 0; y < r->height; y++, row += ROW_STRIDE) {
+    for (unsigned x = 0; x < bytes; x++) {
+      row[x] ^= 0xFF;
+    }
+  }
+
+  if (refresh) {
+    ui_region_refresh(r);
+  }
+}
+
 // KEH: seg000:0x0A04
 void ui_draw_party_names_header(bool refresh)
 {
@@ -1425,9 +1442,7 @@ void ui_draw_party_names_header(bool refresh)
       ui_region_print_centered_str(current_player->name, 0);
 
       if (current_player->affliction != 0) {
-        // 0x0A57
-        // ui_draw_affliction_marker ? (E2B8) ?
-        printf("%s:0x0A57 unhandled\n", __func__);
+        ui_rect_invert(&active_region->rect, false);
       }
     }
 
@@ -1634,6 +1649,38 @@ void sub_47D8(bool refresh_now, bool extra)
   }
 
   ui_region_set_active(&region_1BD4, 0);
+}
+
+enum resource_file picture_res[] = {
+  RESOURCE_FPICT, RESOURCE_KPICT, RESOURCE_DPICT, RESOURCE_EPICT
+};
+
+void ui_show_picture(int picture)
+{
+  if (picture >= 4) {
+    return;
+  }
+
+  for (int i = 0; i < 3; i++) {
+    g_cached_id[i] = 0xFFFF;
+  }
+
+  enum resource_file res_file = picture_res[picture];
+  struct resource *r = resource_load(res_file, 0, 0);
+
+  screen_draw(r->bytes);
+
+  vga_waitkey();
+  resource_release(r);
+
+  if (picture == 3) {
+    bool_DAE6 = false;
+    word_BEE6 = 0;
+    ui_display_msg("\r\r\r    See you later...!");
+    exit(0);
+  }
+
+  ui_refresh_all();
 }
 
 // KEH: seg000:0xB3DF
