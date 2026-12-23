@@ -23,6 +23,7 @@ set(SOURCES
   hexdump.cpp hexdump.h
   item.cpp item.h
   level.cpp level.h
+  monster.cpp monster.h
   npc.cpp npc.h
   platform.cpp platform.h
   player.cpp player.h

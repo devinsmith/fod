@@ -1405,16 +1405,26 @@ static bool spawn_creature()
   int best = 0;
   uint8_t best_ttl = 0xFF;
   for (int i = 0; i < CREATURE_SLOTS; i++) {
-    struct creature_rec *creature = lm_creature(i);
-    if (creature->ttl < best_ttl) {
-      best_ttl = creature->ttl;
+    struct monster_group *group = level_get_monster_group(i);
+    if (group->ttl < best_ttl) {
+      best_ttl = group->ttl;
       best = i;
     }
   }
-  struct creature_rec *slot = lm_creature(best);
+  struct monster_group *slot = level_get_monster_group(best);
   if (slot->ttl != 0) {
-    // sub_2AB2(slo
+    // Clear out group from previous cell.
+    level_set_cell(slot->prev_x, slot->prev_y, 0);
   }
+
+  int tmpl = game_random_range(8, level_map->spawn_count + 7);
+  struct monster_group *copy = level_get_monster_group(tmpl);
+  memcpy(slot, copy, sizeof(struct monster_group));
+
+  slot->x = dir8_table[dir].dx + g_game_state.x_pos;
+  slot->y = dir8_table[dir].dy + g_game_state.y_pos;
+
+  init_monster_group(slot);
 
   printf("%s unhandled, spawn count: %d, not 0, %d\n", __func__,
         level_map->spawn_count, level_map->spawn_pct);
@@ -2119,6 +2129,7 @@ static void sub_253F(int direction, int arg2)
 }
 
 // KEH: seg000:0x2813
+// FEH: seg000:0x3688 launches KEH.EXE
 // Main game loop - extracted from keh_main.asm
 static void sub_39FE(int arg1, int arg2)
 {

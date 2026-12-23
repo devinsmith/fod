@@ -106,6 +106,7 @@ static void sub_A79A(struct data_cursor *data, uint16_t index)
 {
   ui_region_newline_or_scroll();
   ui_region_newline_or_scroll();
+  byte_1834 = 1;
   active_region->data_24 = 0;
 
   char_cursor c = {
@@ -201,12 +202,6 @@ unsigned char *sub_8B08(uint16_t id, uint16_t *out_index)
   return NULL;
 }
 
-// KEH: seg000:0x7E09
-static void sub_7E09()
-{
-  level_map->filler_tile |= 0x8000;
-}
-
 // KEH: seg000:0xDF48
 static void sub_DF48(struct data_cursor *cursor, uint16_t *out, uint16_t want)
 {
@@ -245,47 +240,6 @@ void sub_D8CD(int npc_idx)
 
   ui_draw_party_roster(party_result, true, true);
   bool_DAE6 = true;
-}
-
-// KEH: seg000:0x8B69
-// value -> field A (8 bits: low 7 in b3, MSB in b2 bit 0)
-// extra -> field B (16 bits: low 15 in w4, MSB in b2 bit 1)
-static void map_cell_set_packed(struct map_cell *cell, uint8_t value, uint16_t extra)
-{
-  cell->b3 = value & 0x7F;
-  cell->w4 = extra & 0x7FFF;
-  cell->b2 = (cell->b2 & ~0x03)
-           | ((value >> 7) & 1)        // bit 7 -> b2 bit 0
-           | ((extra >> 14) & 2);      // bit 15 -> b2 bit 1
-}
-
-// KEH: seg000:0x8BBB
-static void level_cell_op(struct map_cell *cell, uint8_t op, uint16_t arg, uint16_t extra)
-{
-  switch (op) {
-  case 0x19:
-  case 0x1C: {
-    uint16_t cur = cell->word0;
-    if (arg != (cur & 0x07FF)) {
-      cell->word0 = arg | (cur & 0xF800);
-      if (!bool_DAE6) {
-        redraw_map_view();
-      }
-    }
-    break;
-  }
-  case 0x1A:
-  case 0x1D:
-    map_cell_set_packed(cell, arg, extra);
-    break;
-  case 0x1B:
-  case 0x1E:
-    cell->script_offset = arg;
-    break;
-  default:
-    break;
-  }
-  sub_7E09();
 }
 
 static void op_A808(uint16_t op, uint16_t arg, uint16_t extra)
@@ -655,6 +609,7 @@ static enum script_result script_op_new_location(struct script_ctx *ctx)
 }
 
 // 0x14 - Compare a branch variable, recording the result for a following 0x15.
+// 0xA71E
 static enum script_result script_op_branch_compare(struct script_ctx *ctx)
 {
   bool want_set;
@@ -804,8 +759,15 @@ static enum script_result script_op_set_npc_field(struct script_ctx *ctx)
 // 0x17 - Print a string from the script's string table.
 static enum script_result script_op_show_text(struct script_ctx *ctx)
 {
+  struct data_cursor str_ptr;
+  str_ptr.base = ctx->cursor.base;
+  str_ptr.offset = ctx->cursor.offset;
+
+  uint16_t op_offset = *(uint16_t *)(str_ptr.base + str_ptr.offset + 2);
+  str_ptr.offset += op_offset;
+
   // A79A
-  sub_A79A(&ctx->data_ptr, ctx->token[2]);
+  sub_A79A(&str_ptr, ctx->token[2]);
   return SCRIPT_CONTINUE;
 }
 
@@ -814,6 +776,15 @@ static enum script_result script_op_set_cell(struct script_ctx *ctx)
 {
   // A824
   op_A808(0x1B, ctx->token[2], 0);
+  return SCRIPT_CONTINUE;
+}
+
+// 0x1E - unknown
+// 0xA9D2
+static enum script_result script_op_8C32(struct script_ctx *ctx)
+{
+  change_map_cell(ctx->token[1], ctx->token[4],
+      ctx->token[2], ctx->token[3], ctx->token[5], 0);
   return SCRIPT_CONTINUE;
 }
 
@@ -858,35 +829,35 @@ typedef enum script_result (*script_op_fn)(struct script_ctx *);
 static const script_op_fn script_op_table[] = {
   /* 0x00 */ nullptr, // 0xA52D
   /* 0x01 */ nullptr, // 0x9A31
-  /* 0x02 */ nullptr,
-  /* 0x03 */ nullptr,
-  /* 0x04 */ nullptr,
-  /* 0x05 */ nullptr,
-  /* 0x06 */ nullptr,
-  /* 0x07 */ nullptr,
-  /* 0x08 */ nullptr,
-  /* 0x09 */ nullptr,
-  /* 0x0A */ nullptr,
-  /* 0x0B */ nullptr,
+  /* 0x02 */ nullptr, // 0x9AC8
+  /* 0x03 */ nullptr, // 0x9B1C
+  /* 0x04 */ nullptr, // 0x9B2B
+  /* 0x05 */ nullptr, // 0x9B43
+  /* 0x06 */ nullptr, // 0x9B62
+  /* 0x07 */ nullptr, // 0x9BDB
+  /* 0x08 */ nullptr, // 0x9C64
+  /* 0x09 */ nullptr, // 0x9CE4
+  /* 0x0A */ nullptr, // 0x9D0B
+  /* 0x0B */ nullptr, // 0x9DD7
   /* 0x0C */ script_op_new_location, // 0xA9EF
-  /* 0x0D */ nullptr,
-  /* 0x0E */ nullptr,
-  /* 0x0F */ nullptr,
-  /* 0x10 */ nullptr,
-  /* 0x11 */ nullptr,
-  /* 0x12 */ nullptr,
-  /* 0x13 */ nullptr,
-  /* 0x14 */ script_op_branch_compare,
-  /* 0x15 */ script_op_branch,
-  /* 0x16 */ script_op_branch_end,
-  /* 0x17 */ script_op_show_text,
-  /* 0x18 */ nullptr,
-  /* 0x19 */ nullptr,
-  /* 0x1A */ nullptr,
-  /* 0x1B */ script_op_set_cell,
-  /* 0x1C */ nullptr,
-  /* 0x1D */ nullptr,
-  /* 0x1E */ nullptr,
+  /* 0x0D */ nullptr, // 0x9F54
+  /* 0x0E */ nullptr, // 0x9FA3
+  /* 0x0F */ nullptr, // 0x9FF9
+  /* 0x10 */ nullptr, // 0xA48E
+  /* 0x11 */ nullptr, // 0xA4FA
+  /* 0x12 */ nullptr, // 0xA594
+  /* 0x13 */ nullptr, // 0xA607
+  /* 0x14 */ script_op_branch_compare, // 0xA71E
+  /* 0x15 */ script_op_branch, // 0xA778
+  /* 0x16 */ script_op_branch_end, // 0xA789
+  /* 0x17 */ script_op_show_text, // 0xA79A
+  /* 0x18 */ nullptr, // 0xA830
+  /* 0x19 */ nullptr, // 0xA7FE
+  /* 0x1A */ nullptr, // 0xA817
+  /* 0x1B */ script_op_set_cell, // 0xA824
+  /* 0x1C */ nullptr, // 0xA9D2
+  /* 0x1D */ nullptr, // 0xA9CC
+  /* 0x1E */ script_op_8C32, // 0xA9D2
   /* 0x1F */ script_op_play_sound,
   /* 0x20 */ nullptr,
   /* 0x21 */ nullptr,

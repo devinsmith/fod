@@ -24,8 +24,11 @@
 #include "game.h"
 #include "hexdump.h"
 #include "level.h"
+#include "monster.h"
 #include "npc.h"
+#include "random.h"
 #include "resource.h"
+#include "sfx.h"
 
 struct level_meta {
   const char *disk_name;
@@ -78,13 +81,27 @@ static struct level_meta *levels[] = {
   &d4_level
 };
 
-struct unknown_C6A0 {
-  uint16_t count;
+#define MAX_MAP_PATCHES 150
+
+struct map_patch {
+ uint8_t map_id;           /* +0 */
+ uint8_t x;                /* +1 */
+ uint8_t y;                /* +2 */
+ uint8_t flags;            /* +3: which parts of cell are valid */
+ struct map_cell cell;     /* +4 */
 };
 
-struct unknown_C6A0 data_C6A0 = {
-  0
+struct map_patch_list {
+  uint16_t count;
+  struct map_patch entry[MAX_MAP_PATCHES];
 };
+
+struct map_patch_list data_C6A0 = {
+  0, { 0 }
+};
+
+// KEH: DSEG:0xDDDE
+static uint16_t word_DDDE = 0;
 
 // KEH: DSEG:0x00EC
 // Cached map table index (from map_ids look-up)
@@ -108,7 +125,7 @@ static uint8_t byte_00EA = 0;
 // KEH: DSEG:0x00E6 - pointer to encounter placement array (12-byte entries).
 // The array layout: [2-byte count][12-byte entry 0][12-byte entry 1]...
 // In the disassembly this points to 0xC6A0 which always has a value of 0.
-static struct unknown_C6A0 *word_00E6 = &data_C6A0;
+static struct map_patch_list *map_patches = &data_C6A0;
 
 // KEH: DSEG: 0xD9BC
 static const char *level_scr_file = NULL;
@@ -263,21 +280,21 @@ void level_map_free()
 // KEH: seg001:04C4
 static void apply_map_patches(int arg)
 {
-  if (word_00E6 == NULL) {
+  if (map_patches == NULL) {
     return;
   }
 
-  uint16_t count = word_00E6->count;
+  uint16_t count = map_patches->count;
 
   if (count > 0) {
     printf("%s: unimplemented, count = %d\n", __func__, count);
   }
 }
 
-struct creature_rec *lm_creature(int idx)
+struct monster_group *level_get_monster_group(int idx)
 {
-  size_t off = (size_t)level_map->creature_offset + (size_t)idx * sizeof(struct creature_rec);
-  return (struct creature_rec *)(level_map_base + off);
+  size_t off = (size_t)level_map->creature_offset + (size_t)idx * sizeof(struct monster_group);
+  return (struct monster_group *)(level_map_base + off);
 }
 
 // Loads level script?
@@ -369,4 +386,176 @@ void sub_8C(int arg0)
   level_map_player_pos = map_cell_at(level_map, g_game_state.x_pos, g_game_state.y_pos);
 
   sub_22(arg0);
+}
+
+// KEH: seg000:0x73C9
+static void scale_group_hp(uint8_t spread_pct, uint16_t hp_max_per_level,
+                           uint16_t *out_hp, uint8_t *out_level)
+{
+  int16_t sum = 0;
+
+  for (unsigned i = 0; i < g_game_state.party_size; i++) {
+    sum += g_game_state.players[i].max_condition;
+  }
+
+  int16_t avg    = sum / (int16_t)g_game_state.party_size;
+  int16_t spread = (int16_t)(avg * spread_pct) / 100;   // 16-bit imul truncation
+
+  int16_t lo = avg - spread;  if (lo < 1)    lo = 1;
+  int16_t hi = avg + spread;  if (hi > 9999) hi = 9999;
+
+  *out_hp = game_random_range(lo, hi);
+
+  uint8_t lvl = (uint8_t)((int16_t)*out_hp / (int16_t)hp_max_per_level);
+  if (lvl < 1)  lvl = 1;                         // clamp happens AFTER the byte truncation
+  if (lvl > 99) lvl = 99;
+  *out_level = lvl;
+}
+
+// KEH: seg000:0x7470
+void init_monster_group(struct monster_group *g)
+{
+  g->prev_x = g->x;
+  g->prev_y = g->y;
+  g->stat_37 = 1;
+  g->stat_36 = 1;
+  g->stat_35 = 1;
+  g->unknown_0A = 0;
+
+  for (unsigned i = 0; i < g->member_count; i++) {
+    struct group_member *m = &g->members[i];
+    g->active_mask |= (uint8_t)(1u << i);
+
+    const struct monster_def *mon = get_monster_def(m->monster_id);
+    if (mon->stat_37 > g->stat_37) g->stat_37 = mon->stat_37;
+    if (mon->stat_36 > g->stat_36) g->stat_36 = mon->stat_36;
+    if (mon->stat_35 > g->stat_35) g->stat_35 = mon->stat_35;
+
+    m->count = m->max_count;
+    if (m->size_chance < 100) {
+      if (m->size_chance >= game_random_range(1, 100)) {
+        m->count = game_random_range(1, m->max_count);
+      } else {
+        m->count = 1;
+      }
+    }
+
+    for (unsigned j = 0; j < m->count; j++) {
+      m->status[j] = 0;
+      if (g->flags & 0x38) {
+        uint16_t out_hp;
+        scale_group_hp(g->unknown_07, mon->hp_max_per_level, &out_hp, &m->level);
+        m->hp[j] = out_hp;
+      } else {
+        m->hp[j] = game_random_range(
+            (uint16_t)(mon->hp_min_per_level * m->level),
+            (uint16_t)(mon->hp_max_per_level * m->level));
+      }
+    }
+  }
+
+  level_set_cell_nearby(g->stat_37, g->prev_x, g->prev_y, g->unknown_0C);
+  word_DDDE = 1;
+}
+
+// KEH: seg000:0x7E09
+void sub_7E09()
+{
+  level_map->filler_tile |= 0x8000;
+}
+
+// KEH: seg000:0x8B69
+// value -> field A (8 bits: low 7 in b3, MSB in b2 bit 0)
+// extra -> field B (16 bits: low 15 in w4, MSB in b2 bit 1)
+static void map_cell_set_packed(struct map_cell *cell, uint8_t value, uint16_t extra)
+{
+  cell->b3 = value & 0x7F;
+  cell->w4 = extra & 0x7FFF;
+  cell->b2 = (cell->b2 & ~0x03)
+           | ((value >> 7) & 1)        // bit 7 -> b2 bit 0
+           | ((extra >> 14) & 2);      // bit 15 -> b2 bit 1
+}
+
+// KEH: seg000:0x8BBB
+void level_cell_op(struct map_cell *cell, uint8_t op, uint16_t arg, uint16_t extra)
+{
+  switch (op) {
+  case 0x19:
+  case 0x1C: {
+    uint16_t cur = cell->word0;
+    if (arg != (cur & 0x07FF)) {
+      cell->word0 = arg | (cur & 0xF800);
+      if (!bool_DAE6) {
+        redraw_map_view();
+      }
+    }
+    break;
+  }
+  case 0x1A:
+  case 0x1D:
+    map_cell_set_packed(cell, arg, extra);
+    break;
+  case 0x1B:
+  case 0x1E:
+    cell->script_offset = arg;
+    break;
+  default:
+    break;
+  }
+  sub_7E09();
+}
+
+enum { PATCH_WORD0 = 0x80, PATCH_FIELDS = 0x40, PATCH_SCRIPT = 0x20 };
+
+// KEH: seg000:0x8C32
+void change_map_cell(uint8_t op, uint8_t map_id, int8_t x, int8_t y, uint16_t a, uint16_t b)
+{
+  if (g_game_state.map_stack[g_game_state.map_depth] == map_id) {
+    struct map_cell *c = map_cell_at(level_map, x, y);
+    level_cell_op(c, op, a, b);
+  }
+
+  /* Checked before searching, so a full list also refuses updates */
+  if (map_patches->count == MAX_MAP_PATCHES) {
+    play_sound(5);
+    ui_display_msg("Flushing Needed!!");
+    return;
+  }
+
+  struct map_patch *p = NULL;
+  for (int i = 0; i < map_patches->count; i++) {
+    struct map_patch *e = &map_patches->entry[i];
+    if (e->map_id == map_id && e->x == (uint8_t)x && e->y == (uint8_t)y) {
+      p = e;
+      break;
+    }
+  }
+
+  if (p == nullptr) {
+    p = &map_patches->entry[map_patches->count++];
+    p->map_id = map_id;
+    p->x = x;
+    p->y = y;
+    p->flags = 0;
+    p->cell.b2 = 0;
+    p->cell.b3 = 0;
+    p->cell.word0 = 0;
+    p->cell.w4 = 0;
+    /* w6 is left as it was; only meaningful with PATCH_SCRIPT */
+  }
+
+  switch (op) {
+  case 0x1C:
+    p->flags |= PATCH_WORD0;
+    p->cell.word0 = a & 0x07FF;     /* "and ah, 7" keeps the low 11 bits */
+    break;
+  case 0x1D:
+    p->flags |= PATCH_FIELDS;
+    map_cell_set_packed(&p->cell, (uint8_t)a, b);  /* fills b2, b3, w4 */
+    break;
+  case 0x1E:
+    p->flags |= PATCH_SCRIPT;
+    p->cell.script_offset = a;
+    break;
+  }
 }

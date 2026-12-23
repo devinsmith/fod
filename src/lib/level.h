@@ -70,22 +70,42 @@ static_assert(offsetof(struct level_map, boundary_msg)   == 0x0D,  "boundary_msg
 static_assert(offsetof(struct level_map, npc_stored)     == 0x1E,  "npc_stored");
 static_assert(offsetof(struct level_map, npc_offset)     == 0x406, "npc_offset");
 
-#define CREATURE_SIZE    0x66
-
-struct creature_rec {        // 0x66 bytes, packed
-  uint8_t  x;                // 0x00
-  uint8_t  y;                // 0x01
-  int8_t   unknown_02;       // 0x02  passed to sub_2AB2 on eviction
-  int8_t   unknown_03;       // 0x03  passed to sub_2AB2 on eviction
-  uint8_t  unknown_04;       // 0x04
-  uint8_t  unknown_05;       // 0x05
-  uint8_t  unknown_06[7];    // 0x06
-  uint8_t  ttl;              // 0x0D  0 = empty, 0xFF = just spawned
-  uint8_t  rest[CREATURE_SIZE - 0x0E];
+struct group_member {                // 0x16 bytes, packed.
+  uint8_t  monster_id;               // 0x00
+  uint8_t  level;                    // 0x01
+  uint16_t hp[4];                    // 0x02
+  uint8_t  status[4];                // 0x0A
+  uint8_t  max_count;                // 0x0E
+  uint8_t  count;                    // 0x0F
+  uint8_t  unknown_10[2];            // 0x10
+  uint8_t  size_chance;              // 0x12
+  uint8_t  unknown_13[3];            // 0x13
 } __attribute__((packed));
 
-static_assert(offsetof(struct creature_rec, ttl)   == 0x0D,  "ttl");
-static_assert(sizeof(struct creature_rec) == 0x66, "creature_rec must be 0x66 bytes");
+static_assert(sizeof(struct group_member) == 0x16, "group_member must be 0x16 bytes");
+
+// Represents a group/pack of monsters/enemies.
+// There is a maximum of 4 monsters in a pack.
+struct monster_group {        // 0x66 bytes, packed
+  int8_t  x;                // 0x00
+  int8_t  y;                // 0x01
+  int8_t  prev_x;           // 0x02 - Previous location (x)
+  int8_t  prev_y;           // 0x03 - Previous location (y)
+  uint8_t stat_36;          // 0x04 - Stat?
+  uint8_t stat_37;          // 0x05 - Stat?
+  uint8_t flags;            // 0x06
+  uint8_t unknown_07;       // 0x07
+  uint8_t member_count;     // 0x08
+  uint8_t active_mask;      // 0x09
+  uint8_t unknown_0A;       // 0x0A
+  uint8_t stat_35;          // 0x0B
+  uint8_t unknown_0C;       // 0x0C
+  uint8_t ttl;              // 0x0D  0 = empty, 0xFF = just spawned
+  struct group_member members[4]; // 0x0E
+} __attribute__((packed));
+
+static_assert(offsetof(struct monster_group, ttl)   == 0x0D,  "ttl");
+static_assert(sizeof(struct monster_group) == 0x66, "monster_group must be 0x66 bytes");
 
 extern struct level_map *level_map;
 extern const char *level_map_file;
@@ -93,18 +113,22 @@ extern unsigned char level_map_offsets[256];
 extern struct map_cell *level_map_player_pos;
 extern unsigned char *loot_data;
 
-struct creature_rec *lm_creature(int idx);
+struct monster_group *level_get_monster_group(int idx);
 
 struct map_cell *map_cell_at(struct level_map *m, int x, int y);
 struct map_cell *map_cell_idx(struct level_map *m, int idx);
 void level_set_cell(int x, int y, uint16_t val);
 void level_set_cell_nearby(int radius, int x, int y, uint16_t val);
+void level_cell_op(struct map_cell *cell, uint8_t op, uint16_t arg, uint16_t extra);
 void level_mark_entity_cells();
+void change_map_cell(uint8_t op, uint8_t map_id, int8_t x, int8_t y, uint16_t a, uint16_t b);
 void save_level_map_if_dirty(int level);
 void level_map_init();
 void level_map_free();
+void sub_7E09();
 void sub_8C(int arg0);
 void sub_22(int arg);
+void init_monster_group(struct monster_group *g);
 
 #ifdef __cplusplus
 }
