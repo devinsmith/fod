@@ -781,7 +781,7 @@ static enum script_result script_op_set_cell(struct script_ctx *ctx)
 
 // 0x1E - unknown
 // 0xA9D2
-static enum script_result script_op_8C32(struct script_ctx *ctx)
+static enum script_result script_op_change_map_cell(struct script_ctx *ctx)
 {
   change_map_cell(ctx->token[1], ctx->token[4],
       ctx->token[2], ctx->token[3], ctx->token[5], 0);
@@ -855,9 +855,9 @@ static const script_op_fn script_op_table[] = {
   /* 0x19 */ nullptr, // 0xA7FE
   /* 0x1A */ nullptr, // 0xA817
   /* 0x1B */ script_op_set_cell, // 0xA824
-  /* 0x1C */ nullptr, // 0xA9D2
+  /* 0x1C */ script_op_change_map_cell, // 0xA9D2
   /* 0x1D */ nullptr, // 0xA9CC
-  /* 0x1E */ script_op_8C32, // 0xA9D2
+  /* 0x1E */ script_op_change_map_cell, // 0xA9D2
   /* 0x1F */ script_op_play_sound,
   /* 0x20 */ nullptr,
   /* 0x21 */ nullptr,

@@ -277,8 +277,10 @@ void level_map_free()
   free(level_map_base);
 }
 
+enum { PATCH_WORD0 = 0x80, PATCH_FIELDS = 0x40, PATCH_SCRIPT = 0x20 };
+
 // KEH: seg001:04C4
-static void apply_map_patches(int arg)
+static void apply_map_patches(int id)
 {
   if (map_patches == NULL) {
     return;
@@ -286,8 +288,37 @@ static void apply_map_patches(int arg)
 
   uint16_t count = map_patches->count;
 
-  if (count > 0) {
-    printf("%s: unimplemented, count = %d\n", __func__, count);
+  int kept = 0;
+
+  for (uint16_t i = 0; i < count; i++) {
+    struct map_patch p = map_patches->entry[i];
+
+    if (p.map_id != id) {
+      map_patches->entry[kept++] = p;  // keep, closing any gap
+      continue;
+    }
+
+    uint16_t index = (uint16_t)(p.y * level_map->map_width + p.x);
+    struct map_cell *cell = map_cell_idx(level_map, index);
+
+    if (p.flags & PATCH_WORD0) {
+      // top 5 bits of the existing cell survive
+      cell->word0 = (cell->word0 & 0xF800) | p.cell.word0;
+    }
+    if (p.flags & PATCH_FIELDS) {
+      cell->b3 = p.cell.b3;
+      cell->w4 = p.cell.w4;
+      // bit 7 of the existing b2 survives
+      cell->b2 = p.cell.b2 | (cell->b2 & 0x80);
+    }
+    if (p.flags & PATCH_SCRIPT) {
+      cell->script_offset = p.cell.script_offset;
+    }
+  }
+
+  if (kept != count) {
+    map_patches->count = kept;
+    level_map->filler_tile |= 0x8000;          // or byte es:[bx+5], 80h
   }
 }
 
@@ -504,8 +535,6 @@ void level_cell_op(struct map_cell *cell, uint8_t op, uint16_t arg, uint16_t ext
   }
   sub_7E09();
 }
-
-enum { PATCH_WORD0 = 0x80, PATCH_FIELDS = 0x40, PATCH_SCRIPT = 0x20 };
 
 // KEH: seg000:0x8C32
 void change_map_cell(uint8_t op, uint8_t map_id, int8_t x, int8_t y, uint16_t a, uint16_t b)
