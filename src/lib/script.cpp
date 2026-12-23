@@ -107,7 +107,7 @@ static void sub_A79A(struct data_cursor *data, uint16_t index)
   ui_region_newline_or_scroll();
   ui_region_newline_or_scroll();
   byte_1834 = 1;
-  active_region->data_24 = 0;
+  active_region->lines_since_pause = 0;
 
   char_cursor c = {
     .base = (const char *)data->base,
@@ -124,7 +124,7 @@ static void sub_A79A(struct data_cursor *data, uint16_t index)
 void sub_8F9D(struct char_cursor *string_table, uint16_t index)
 {
   ui_region_set_active(bool_DAE6 ? &region_1CD0 : &popup_region, true);
-  active_region->data_24 = active_region->max_y_cursor_pos - active_region->initial_y_cursor_pos;
+  active_region->lines_since_pause = active_region->max_y_cursor_pos - active_region->initial_y_cursor_pos;
   byte_1834 = 1;
   const char *s = get_nth_string(string_table, index);
   ui_region_print_str(s, 0, 0);
@@ -909,7 +909,7 @@ static const script_op_fn script_op_table[] = {
   /* 0x47 */ nullptr,
   /* 0x48 */ script_op_party_menu,
   /* 0x49 */ nullptr, // 0xB185
-  /* 0x4A */ nullptr, // 0xB19D
+  /* 0x4A */ script_op_show_picture, // 0xB19D
   /* 0x4B */ nullptr, // 0xAF85
   /* 0x4C */ nullptr, // 0xA0E9
 };

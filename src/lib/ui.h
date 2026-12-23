@@ -69,7 +69,7 @@ struct ui_region {
 
   uint16_t line_number; // offset 0x14
   void (*func_ptr)(); // offset 0x16
-  uint16_t data_24; // offset 0x18
+  uint16_t lines_since_pause; // offset 0x18
   struct ui_rect *data_1A; // offset 0x1A
 };
 

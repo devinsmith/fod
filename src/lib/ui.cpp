@@ -725,7 +725,7 @@ void ui_region_set_active(struct ui_region *arg1, bool clear)
     return;
   }
 
-  arg1->data_24 = 0;
+  arg1->lines_since_pause = 0;
   ui_active_region_clear();
 
   if (arg1->func_ptr != NULL) {
@@ -910,8 +910,12 @@ void ui_region_newline_or_scroll()
   si->cursor_index_y = si->max_y_cursor_pos;
 
   if (byte_1834 != 0) {
-    printf("%s:0xDE20 unhandled\n", __func__);
-    exit(0);
+    uint16_t height = si->max_y_cursor_pos - si->initial_y_cursor_pos;
+    if (++si->lines_since_pause > height) {
+      si->lines_since_pause = 0;
+      ui_region_refresh_active(); // show text before waiting
+      sys_readkey();
+    }
   }
 
   // DE39
@@ -1572,7 +1576,7 @@ void ui_display_msg(const char *msg)
   // B2BC
   uint16_t ax = active_region->max_y_cursor_pos;
   ax -= active_region->initial_y_cursor_pos;
-  active_region->data_24 = ax;
+  active_region->lines_since_pause = ax;
 
   byte_1834 = 1;
 
