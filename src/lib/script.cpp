@@ -26,6 +26,7 @@
 #include "level.h"
 #include "npc.h"
 #include "platform.h"
+#include "random.h"
 #include "script.h"
 #include "services.h"
 #include "sfx.h"
@@ -510,6 +511,25 @@ void sub_98B1(void)   // e.g. update_player_cell_ptr
   word_D1D8            = 0;
 }
 
+enum cond_op { COND_SET = 0, COND_AND = 1, COND_OR = 2 };
+
+// KEH: seg000:972A
+// Allows scripts to write compound tests like "A && B || C" by combining
+// conditionals.
+static uint8_t cond_combine(uint8_t *accum, uint8_t value,
+                            uint16_t *pending, uint16_t next)
+{
+    switch (*pending) {
+    case COND_SET: *accum = value;                    break;
+    case COND_AND: *accum = (*accum != 0 && value != 0); break;
+    case COND_OR:  *accum = (*accum != 0 || value != 0); break;
+    default:       /* leave *accum unchanged */       break;
+    }
+
+    *pending = next;
+    return *accum;
+}
+
 #define TOKEN_MAX_ARGS 5
 #define TOKEN_BUF_LEN  (2 + TOKEN_MAX_ARGS)   // type, op, then up to 5 args
 
@@ -529,9 +549,13 @@ struct script_ctx {
   struct data_cursor data_ptr;  // current token read position
   uint16_t cmd_type;
   uint16_t token[TOKEN_BUF_LEN];
-  uint8_t variables[20];
+  uint8_t variables[20];   // [bp-132h], size assumed
   uint8_t branch_token[20];
-  uint8_t variable_idx;
+  uint8_t variable_idx;    // [bp-112h]
+  int32_t acc; // [bp-5Ch] low word [bp-5Ah] high word
+  uint16_t word_11Ch;     /* [bp-11Ch] */
+  uint8_t  chain_value;   /* [bp-74h]  */
+  uint16_t chain_op;      /* [bp-48h]  */
 };
 
 // 0x0C - Prompt for new location and enter it.
@@ -608,6 +632,39 @@ static enum script_result script_op_new_location(struct script_ctx *ctx)
   return SCRIPT_RETURN_TRUE;
 }
 
+// 0x13 - Test the accumulator and chain the result into the current condition
+//   token[2] = comparison selector
+//   token[3] = how to join with the NEXT test (COND_SET/AND/OR)
+//   token[4] = immediate value (used by selectors 0-5)
+// 0xA607
+static enum script_result script_op_test_condition(struct script_ctx *ctx)
+{
+  uint16_t sel = ctx->token[2];
+  uint8_t result;
+
+  if (sel < 12) {
+    int32_t rhs = (sel < 6) ? (uint16_t)ctx->token[4]
+                            : (uint16_t)ctx->word_11Ch;
+
+     switch (sel % 6) {
+     case 0:  result = ctx->acc == rhs; break;
+     case 1:  result = ctx->acc >  rhs; break;
+     case 2:  result = ctx->acc <  rhs; break;
+     case 3:  result = ctx->acc >= rhs; break;
+     case 4:  result = ctx->acc <= rhs; break;
+     default: result = ctx->acc != rhs; break;
+     }
+  } else if (sel < 15) {
+    result = ctx->acc == sel - 12;
+  } else {
+    result = ctx->acc == sel - 15;
+  }
+
+  ctx->variables[ctx->variable_idx] = cond_combine(&ctx->chain_value, result,
+                                       &ctx->chain_op, ctx->token[3]);
+  return SCRIPT_CONTINUE;
+}
+
 // 0x14 - Compare a branch variable, recording the result for a following 0x15.
 // 0xA71E
 static enum script_result script_op_branch_compare(struct script_ctx *ctx)
@@ -666,6 +723,13 @@ static enum script_result script_op_branch_end(struct script_ctx *ctx)
   if (ctx->variable_idx > 0) {
     ctx->variable_idx--;
   }
+  return SCRIPT_CONTINUE;
+}
+
+// 0x20 - Create a random number, and put it into variable stack
+static enum script_result script_op_random_number(struct script_ctx *ctx)
+{
+  ctx->acc = game_random_range(ctx->token[2], ctx->token[3]);
   return SCRIPT_CONTINUE;
 }
 
@@ -854,7 +918,7 @@ static const script_op_fn script_op_table[] = {
   /* 0x10 */ nullptr, // 0xA48E
   /* 0x11 */ nullptr, // 0xA4FA
   /* 0x12 */ nullptr, // 0xA594
-  /* 0x13 */ nullptr, // 0xA607
+  /* 0x13 */ script_op_test_condition, // 0xA607
   /* 0x14 */ script_op_branch_compare, // 0xA71E
   /* 0x15 */ script_op_branch, // 0xA778
   /* 0x16 */ script_op_branch_end, // 0xA789
@@ -867,7 +931,7 @@ static const script_op_fn script_op_table[] = {
   /* 0x1D */ nullptr, // 0xA9CC
   /* 0x1E */ script_op_change_map_cell, // 0xA9D2
   /* 0x1F */ script_op_play_sound,
-  /* 0x20 */ nullptr,
+  /* 0x20 */ script_op_random_number, // 0xAB2A
   /* 0x21 */ nullptr,
   /* 0x22 */ nullptr,
   /* 0x23 */ nullptr,
@@ -981,10 +1045,10 @@ bool loc_98F4(uint16_t cell_val, int cmd_type, int party_idx, int arg4,
     }
     uint16_t token_op = ctx.token[1]; // 0xCE
 
-    // arg[0] = bp-0CCh
-    // arg[1] = bp-0CAh
-    // arg[2] = bp-0C8h
-    // arg[3] = bp-0C6h
+    // arg[0] = bp-0CCh token[2]
+    // arg[1] = bp-0CAh token[3]
+    // arg[2] = bp-0C8h token[4]
+    // arg[3] = bp-0C6h token[5]
 
     enum script_result result;
 
