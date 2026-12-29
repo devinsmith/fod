@@ -26,15 +26,11 @@
 extern "C" {
 #endif
 
-// Should probably be 0x68 bytes, but most of the content is
-// unknown.
-struct npc_entry {
-  char name[13]; // 0x00-0x12 (0 terminated)
-};
-
 extern unsigned char *npc_base;
 extern unsigned char *ptr_D1DE;
 extern const char *npc_names[3];
+
+void npc_move(int8_t *npc_x, int8_t *npc_y, int8_t x, int8_t y);
 
 #ifdef __cplusplus
 }

@@ -91,21 +91,41 @@ struct monster_group {        // 0x66 bytes, packed
   int8_t  y;                // 0x01
   int8_t  prev_x;           // 0x02 - Previous location (x)
   int8_t  prev_y;           // 0x03 - Previous location (y)
-  uint8_t stat_36;          // 0x04 - Stat?
-  uint8_t stat_37;          // 0x05 - Stat?
+  uint8_t move_range;       // 0x04
+  uint8_t radius;           // 0x05
   uint8_t flags;            // 0x06
   uint8_t unknown_07;       // 0x07
   uint8_t member_count;     // 0x08
-  uint8_t active_mask;      // 0x09
-  uint8_t unknown_0A;       // 0x0A
-  uint8_t stat_35;          // 0x0B
-  uint8_t unknown_0C;       // 0x0C
+  uint8_t active_mask;      // 0x09 (low order bits (0-3) indicate which
+                            //       members are active, high order bits
+                            //       are unknown)
+  uint8_t energy;           // 0x0A - Energy to overcome party dexterity
+  uint8_t speed;            // 0x0B - This could also be strength?
+  uint8_t marker;           // 0x0C
   uint8_t ttl;              // 0x0D  0 = empty, 0xFF = just spawned
   struct group_member members[4]; // 0x0E
 } __attribute__((packed));
 
 static_assert(offsetof(struct monster_group, ttl)   == 0x0D,  "ttl");
 static_assert(sizeof(struct monster_group) == 0x66, "monster_group must be 0x66 bytes");
+
+struct npc_entry {                          /* 0x68 bytes */
+  char name[0x18];
+  uint8_t attributes[11];           /* 0x18, same offset as player_rec */
+  uint8_t unk_23[0x44 - 0x23];
+  int16_t condition;                /* 0x44, same offset as player_rec */
+  uint8_t unk_46[0x5B - 0x46];
+  int8_t  x, y;                     /* 0x5B, 0x5C */
+  uint8_t unk_5D;                   /* skipped if < 0x79 */
+  uint8_t move_range, show_range;   /* 0x5E, 0x5F */
+  uint8_t unk_60;                   /* skipped if 0xFF */
+  uint8_t unk_61[3];
+  uint8_t energy;                   /* 0x64 */
+  uint8_t marker;                   /* 0x65 */
+  uint8_t unk_66[2];
+} __attribute__((packed));
+
+static_assert(sizeof(struct npc_entry) == 0x68, "npc_entry must be 0x68 bytes");
 
 extern struct level_map *level_map;
 extern const char *level_map_file;
@@ -114,6 +134,7 @@ extern struct map_cell *level_map_player_pos;
 extern unsigned char *loot_data;
 
 struct monster_group *level_get_monster_group(int idx);
+struct npc_entry *level_get_npc_entry(int idx);
 
 struct map_cell *map_cell_at(struct level_map *m, int x, int y);
 struct map_cell *map_cell_idx(struct level_map *m, int idx);
@@ -129,6 +150,7 @@ void sub_7E09();
 void sub_8C(int arg0);
 void sub_22(int arg);
 void init_monster_group(struct monster_group *g);
+bool is_walkable(int x, int y);
 
 #ifdef __cplusplus
 }

@@ -198,6 +198,45 @@ bool is_near_player(int radius, int xpos, int ypos)
   return abs(dx) <= radius && abs(dy) <= radius;
 }
 
+// KEH: seg000:0x0795
+// Returns smallest radius (1..63) at which (x, y) counts as near the player, otherwise 64
+int distance_to_player(int x, int y)
+{
+  int dist;
+
+  for (dist = 1; dist < 64; dist++) {
+    if (is_near_player(dist, x, y))
+      break;
+  }
+
+  return dist;
+}
+
+#define SIGN_OF_DIFF(a, b) (((a) > (b)) - ((a) < (b)))   /* -1, 0 or 1 */
+
+/* Returns the start of a 3-entry group in step_table. */
+int16_t step_direction(int8_t x, int8_t y, bool toward)
+{
+  static const uint8_t group[3][3] = {
+    /*            west  same  east */
+    /* north */ {  21,    0,   12 },
+    /* same  */ {  15,    3,    6 },
+    /* south */ {  18,    3,    9 },
+  };
+
+  // Player position (px, py)
+  const int8_t px = (int8_t)g_game_state.x_pos;
+  const int8_t py = (int8_t)g_game_state.y_pos;
+
+  const int8_t from_x = toward ? x  : px;
+  const int8_t from_y = toward ? y  : py;
+  const int8_t to_x   = toward ? px : x;
+  const int8_t to_y   = toward ? py : y;
+
+  return group[SIGN_OF_DIFF(to_y, from_y) + 1]
+              [SIGN_OF_DIFF(to_x, from_x) + 1];
+}
+
 // KEH: seg000:0xDFC6
 // Saves the player's current direction, as well as updating the sprite
 // character to reflect the direction accurately.
@@ -292,4 +331,30 @@ void set_party_position(int x, int y)
   g_game_state.y_pos = y;
   word_BEE8 = 0;
   dword_1EC04 = 0;
+}
+
+bool is_party_at(int8_t x, int8_t y)
+{
+  return (int16_t)x == (int16_t)g_game_state.x_pos &&
+         (int16_t)y == (int16_t)g_game_state.y_pos;
+}
+
+// seg000:0x54D6
+// Sums dexterity from living (condition > 0) party members,
+// divides by 5, with a minimum result of 1.
+int party_dex_score()
+{
+  int sum = 0;
+
+  for (int i = 0; i < g_game_state.party_size; i++) {
+    if (g_game_state.players[i].condition > 0) {
+      sum += g_game_state.players[i].attributes[ATTR_DEXTERITY];
+    }
+  }
+
+  int result = sum / 5;
+  if (result == 0) {
+    result = 1;
+  }
+  return result;
 }

@@ -90,6 +90,8 @@ bool save_game_state();
 void save_initial_game_state();
 
 bool is_near_player(int radius, int xpos, int ypos);
+int distance_to_player(int x, int y);
+int16_t step_direction(int8_t x, int8_t y, bool toward);
 int check_party_condition(int arg0);
 void set_current_player_name(int player_idx);
 void set_direction(int direction);
@@ -97,8 +99,10 @@ void set_party_position(int x, int y);
 void print_incapacitated(int player_num, uint16_t arg2);
 
 void party_remove_member(int member);
+int party_dex_score();
 
 const char *get_possessive_pronoun(uint8_t gender);
 const char *get_object_pronoun(uint8_t gender);
+bool is_party_at(int8_t x, int8_t y);
 
 #endif /* GAME_H */

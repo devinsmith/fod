@@ -328,6 +328,12 @@ struct monster_group *level_get_monster_group(int idx)
   return (struct monster_group *)(level_map_base + off);
 }
 
+struct npc_entry *level_get_npc_entry(int idx)
+{
+  size_t off = (size_t)level_map->npc_offset + (size_t)idx * sizeof(struct npc_entry);
+  return (struct npc_entry *)(level_map_base + off);
+}
+
 // Loads level script?
 void sub_22(int arg)
 {
@@ -339,11 +345,11 @@ void sub_22(int arg)
   unsigned char *scr_data = (unsigned char *)malloc(1 << 16);
 
   indexed_record_rw(level_scr_file, scr_data, arg - 1, level_scr_bytes, false);
-  hexdump(scr_data, 32);
+  //hexdump(scr_data, 32);
 
   // First two bytes are length?
   uint16_t word_DBD6 = *((uint16_t *)scr_data);
-  printf("Total uncompressed size: %d\n", word_DBD6);
+  printf("Total uncompressed script size: %d\n", word_DBD6);
 
   if (scr_decompressed != NULL) {
     free(scr_decompressed);
@@ -352,7 +358,7 @@ void sub_22(int arg)
   decompress(scr_data + 4, scr_decompressed, word_DBD6);
   free(scr_data);
 
-  hexdump(scr_decompressed, 32);
+  //hexdump(scr_decompressed, 32);
 }
 
 // KEH: seg000:0x8C
@@ -448,19 +454,19 @@ void init_monster_group(struct monster_group *g)
 {
   g->prev_x = g->x;
   g->prev_y = g->y;
-  g->stat_37 = 1;
-  g->stat_36 = 1;
-  g->stat_35 = 1;
-  g->unknown_0A = 0;
+  g->radius = 1;
+  g->move_range = 1;
+  g->speed = 1;
+  g->energy = 0;
 
   for (unsigned i = 0; i < g->member_count; i++) {
     struct group_member *m = &g->members[i];
     g->active_mask |= (uint8_t)(1u << i);
 
     const struct monster_def *mon = get_monster_def(m->monster_id);
-    if (mon->stat_37 > g->stat_37) g->stat_37 = mon->stat_37;
-    if (mon->stat_36 > g->stat_36) g->stat_36 = mon->stat_36;
-    if (mon->stat_35 > g->stat_35) g->stat_35 = mon->stat_35;
+    if (mon->stat_37 > g->radius) g->radius = mon->stat_37;
+    if (mon->stat_36 > g->move_range) g->move_range = mon->stat_36;
+    if (mon->stat_35 > g->speed) g->speed = mon->stat_35;
 
     m->count = m->max_count;
     if (m->size_chance < 100) {
@@ -485,7 +491,7 @@ void init_monster_group(struct monster_group *g)
     }
   }
 
-  level_set_cell_nearby(g->stat_37, g->prev_x, g->prev_y, g->unknown_0C);
+  level_set_cell_nearby(g->radius, g->x, g->y, g->marker);
   word_DDDE = 1;
 }
 
@@ -587,4 +593,42 @@ void change_map_cell(uint8_t op, uint8_t map_id, int8_t x, int8_t y, uint16_t a,
     p->cell.script_offset = a;
     break;
   }
+}
+
+// KEH: seg000:0x2C0F
+// Returns false (blocked) or true (passable)
+bool is_walkable(int x, int y)
+{
+  if (y < 0 || y >= level_map->map_height) {
+    // out of bounds
+    return false;
+  }
+  if (x < 0 || x >= level_map->map_width) {
+    // out of bounds
+    return false;
+  }
+
+  struct map_cell *cell = map_cell_at(level_map, x, y);
+  if (!(cell->b2 & 1))
+    return false;
+
+  int count = level_map->npc_count;
+  for (int i = 0; i < count; i++) {
+    unsigned char *entry = npc_base + (i * 0x68);
+    if (entry[0x5B] == (uint8_t)x && entry[0x5C] == (uint8_t)y) {
+      // npc at location
+      return false;
+    }
+  }
+
+  count = level_map->creature_count;
+  for (int i = 0; i < count; i++) {
+    unsigned char *entry = ptr_D1DE + (i * 0x66);
+    if ((entry[9] & 0xF) != 0 && entry[2] == (uint8_t)x && entry[3] == (uint8_t)y) {
+      // Creature at location
+      return false;
+    }
+  }
+
+  return true;
 }

@@ -245,10 +245,10 @@ static void sub_E674(void);
 static void sub_10720(void);
 static void hourly_mutation_check(void);
 static void print_movement_msg(int msg_index);
-static int sub_54D6(void);
-static void sub_EF7(void);
-static void sub_E29(unsigned char *arg1, unsigned char *arg2,
-                    uint8_t arg3, uint8_t arg4, uint16_t arg5, uint8_t arg6);
+static void tick_actors(void);
+static void npc_step(int8_t *npc_x, int8_t *npc_y,
+                    uint8_t move_range, uint8_t show_range,
+                    int16_t count, uint16_t marker);
 static void sub_E2B8(uint16_t arg0, int arg1);
 static int16_t sub_7ED0(int x, int y);
 static int16_t sub_7F34(uint16_t arg0, int x, int y);
@@ -1269,38 +1269,6 @@ static void print_movement_msg(int msg_index)
   ui_region_print_str(boundary_messages[msg_index - 1], -1, -1);
 }
 
-// KEH: seg000:0x2C0F
-// Returns 0 (blocked) or 1 (passable)
-static int is_walkable(int x, int y)
-{
-  if (y < 0 || y >= level_map->map_height) {
-    return 0;
-  }
-  if (x < 0 || x >= level_map->map_width) {
-    return 0;
-  }
-
-  struct map_cell *cell = map_cell_at(level_map, x, y);
-  if (!(cell->b2 & 1))
-    return 0;
-
-  int count = level_map->npc_count;
-  for (int i = 0; i < count; i++) {
-    unsigned char *entry = npc_base + (i * 0x68);
-    if (entry[0x5B] == (uint8_t)x && entry[0x5C] == (uint8_t)y)
-      return 0;
-  }
-
-  count = level_map->creature_count;
-  for (int i = 0; i < count; i++) {
-    unsigned char *entry = ptr_D1DE + (i * 0x66);
-    if ((entry[9] & 0xF) != 0 && entry[2] == (uint8_t)x && entry[3] == (uint8_t)y)
-      return 0;
-  }
-
-  return 1;
-}
-
 // KEH: seg000:0x1834
 static void sub_1834(uint16_t map_pos, int arg2, int npc_num)
 {
@@ -1323,7 +1291,6 @@ static void sub_1834(uint16_t map_pos, int arg2, int npc_num)
   sub_1766();
 }
 
-
 // KEH: seg000:0x12E9
 static void sub_12E9(void)
 {
@@ -1340,26 +1307,6 @@ static void sub_12E9(void)
 
   sub_2B93(0);
   ui_region_set_active(saved_region, 0);
-}
-
-// seg000:0x54D6
-// Sums unknown_22 from living (condition > 0) party members,
-// divides by 5, with a minimum result of 1.
-static int sub_54D6(void)
-{
-  int sum = 0;
-
-  for (int i = 0; i < g_game_state.party_size; i++) {
-    if ((int16_t)g_game_state.players[i].condition > 0) {
-      sum += g_game_state.players[i].unknown_22;
-    }
-  }
-
-  int result = sum / 5;
-  if (result == 0) {
-    result = 1;
-  }
-  return result;
 }
 
 struct dir_off { int16_t dx, dy; };
@@ -1435,7 +1382,7 @@ static bool spawn_creature()
 // KEH: seg000:0x1339
 static void sub_1339(void)
 {
-  sub_EF7();
+  tick_actors();
   level_mark_entity_cells();
   word_DDDA = sub_4F1A(0);
 
@@ -1457,67 +1404,82 @@ static void sub_1339(void)
 
 
 // seg000:0xEF7
-// Processes NPC and creature "attack ticks" using the party threat level
-// computed by sub_54D6. Each NPC/creature has a counter that, when it
-// exceeds the threat level, triggers a call to sub_E29.
-static void sub_EF7(void)
+// Processes NPC and creature "attack ticks" using the party dexterity
+// Each NPC/creature has a counter that, when it exceeds the dexterity level,
+// triggers a call to npc_step.
+static void tick_actors(void)
 {
-  int threat = sub_54D6();
+  int step_cost = party_dex_score();
 
   // Process NPC encounters (ptr_D206, entry size 0x68)
-  {
-    uint8_t npc_count = level_map->npc_count;
+  uint8_t npc_count = level_map->npc_count;
 
-    for (int i = 0; i < npc_count; i++) {
-      unsigned char *entry = npc_base + (i * 0x68);
+  for (int i = 0; i < npc_count; i++) {
+    struct npc_entry *ne = level_get_npc_entry(i);
 
-      if (entry[0x5D] < 0x79)
-        continue;
-      if (entry[0x60] == 0xFF)
-        continue;
+    if (ne->unk_5D < 0x79 || ne->unk_60 == 0xFF) {
+      continue;
+    }
 
-      uint16_t si = *(uint16_t *)&hds_res->bytes[0x3E8]; // always 0xB ?
-      entry[0x64] += entry[si + 0x18];
+    uint16_t si = *(uint16_t *)&hds_res->bytes[0x3E8]; // always 0xB ?
+    // XXX:I don't think this is correct!
+    ne->energy += ne->attributes[si];
 
-      while (entry[0x64] >= threat) {
-        sub_E29(&entry[0x5B], &entry[0x5C],
-                entry[0x5E], entry[0x5F],
-                *(uint16_t *)&entry[0x44], entry[0x65]);
-        entry[0x64] -= threat;
-      }
+    while (ne->energy >= step_cost) {
+      npc_step(&ne->x, &ne->y, ne->move_range, ne->show_range,
+               ne->condition, ne->marker);
+      ne->energy -= step_cost;
     }
   }
 
   // Process creature encounters (ptr_D1DE, entry size 0x66)
-  {
-    uint8_t creature_count = level_map->creature_count;
+  uint8_t creature_count = level_map->creature_count;
 
-    for (int i = 0; i < creature_count; i++) {
-      unsigned char *entry = ptr_D1DE + (i * 0x66);
+  for (int i = 0; i < creature_count; i++) {
+    struct monster_group *mg = level_get_monster_group(i);
 
-      if ((entry[9] & 0x0F) == 0)
-        continue;
-      if ((entry[9] & 0xF0) != 0)
-        continue;
+    if ((mg->active_mask & 0x0F) == 0 || (mg->active_mask & 0xF0) != 0) {
+      continue;
+    }
 
-      entry[0x0A] += entry[0x0B];
+    mg->energy += mg->speed;
 
-      while (entry[0x0A] >= threat) {
-        sub_E29(&entry[2], &entry[3],
-                entry[4], entry[5],
-                1, entry[0x0C]);
-        entry[0x0A] -= threat;
-      }
+    while (mg->energy >= step_cost) {
+      npc_step(&mg->prev_x, &mg->prev_y, mg->move_range, mg->radius,
+          1, mg->marker);
+      mg->energy -= step_cost;
     }
   }
 }
 
-
 // seg000:0xE29
-static void sub_E29(unsigned char *arg1, unsigned char *arg2,
-                    uint8_t arg3, uint8_t arg4, uint16_t arg5, uint8_t arg6)
+static void npc_step(int8_t *npc_x, int8_t *npc_y,
+                    uint8_t move_range, uint8_t radius,
+                    int16_t count,
+                    uint16_t marker)
 {
-  printf("%s: unimplemented\n", __func__);
+  if (count <= 0) {
+    return;
+  }
+
+  const int8_t x = *npc_x;
+  const int8_t y = *npc_y;
+
+  // NPC out of bounds?
+  if (x >= level_map->map_width) {
+    return;
+  }
+
+  if (distance_to_player(x, y) != 1 && is_near_player(move_range, x, y)) {
+    npc_move(npc_x, npc_y, x, y);
+  }
+
+  level_set_cell(x, y, 0);            // erase at old position
+
+  if (is_near_player(radius, *npc_x, *npc_y)) {
+    level_set_cell(*npc_x, *npc_y, marker);
+    sub_7E09();
+  }
 }
 
 
