@@ -27,7 +27,9 @@ extern "C" {
 
 // This is 32 bytes, but we don't know the different properties.
 struct service_type {
-  const char *name;     // 16 bytes
+  const char *name;     // 20 bytes
+  uint8_t effect;  // 0x14
+  uint8_t effect_arg; // 0x15
   uint32_t price;  // 0x16
   uint8_t req_kind; // 0x1A
   int req_value;  // 0x1C

@@ -18,29 +18,49 @@
 
 #include "services.h"
 
+// 0x00 (Services)
 static struct npc_service doc_marino = {
-  "Doc Marino.",
-  0,
-  0
-};
-
-static struct npc_service doc_brewhoe = {
-  "Doc Brewhoe's",
-  0,
-  0
-};
-
-static struct npc_service doc_demedici = {
-  .name = "Dr DeMedici",
-  .anim_id = 0xF,
+  .name = "Doc Marino.",
+  .anim_id = 6,
   .count = 6,
   .services = {
-    { "Healing", 0 },
-    { "Cure Poison", 0 },
-    { "Cure Rad Fever", 0 },
-    { "Cure Rabies", 0 },
-    { "Cure Venom", 0 },
-    { "Cure Mutation", 0 }
+    { "Heal", 2, 0, 5 },
+    { "Learn Doctor Skill", 5, 11, 1000 },
+    { "Cure Poison", 7, 0, 20 },
+    { "Cure Rad Sickness", 7, 1, 30 },
+    { "Cure Rabies", 7, 2, 40 },
+    { "Cure Venom", 7, 3, 50 }
+  }
+};
+
+// 0xEC (Services)
+static struct npc_service doc_brewhoe = {
+  .name = "Doc Brewhoe's",
+  .anim_id = 12,
+  .count = 7,
+  .services = {
+    { "Heal", 2, 0, 7 },
+    { "Learn Medic", 5, 0, 1500 },
+    { "Learn Folk Medicine", 5, 4, 2000 },
+    { "Cure Poison", 7, 0, 70 },
+    { "Cure Rad Sickness", 7, 1, 80 },
+    { "Cure Rabies", 7, 2, 90 },
+    { "Cure Venom", 7, 3, 100 }
+  }
+};
+
+// 0x1F8 (Services)
+static struct npc_service doc_demedici = {
+  .name = "Dr DeMedici",
+  .anim_id = 15,
+  .count = 6,
+  .services = {
+    { "Healing", 2, 0, 0 },
+    { "Cure Poison", 7, 0, 0 },
+    { "Cure Rad Fever", 7, 1, 0 },
+    { "Cure Rabies", 7, 2, 0 },
+    { "Cure Venom", 7, 3, 0 },
+    { "Cure Mutation", 7, 7, 0 }
   }
 };
 

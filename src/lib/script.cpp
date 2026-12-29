@@ -333,6 +333,7 @@ static int service_req_stat(const struct player_rec *p, struct service_type *e)
 
 static bool service_apply(const struct player_rec *p, void *unk, struct service_type *e)
 {
+  printf("%s: not implemented, always false\n", __func__);
   // TODO
   return false;
 }
