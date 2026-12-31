@@ -113,7 +113,6 @@ bool load_game_state()
     p->unknown_49 = 0;
 
     p->unknown_5A = 0;
-    p->unknown_5C = 0;
     p->unknown_5E = 0x5DC; // 1500
     p->unknown_60 = 0;
 

@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "anim.h"
+#include "archtype.h"
 #include "cursor.h"
 #include "game.h"
 #include "hexdump.h"
@@ -27,6 +28,7 @@
 #include "npc.h"
 #include "platform.h"
 #include "random.h"
+#include "resource.h"
 #include "script.h"
 #include "services.h"
 #include "sfx.h"
@@ -325,17 +327,105 @@ bool handle_fkeys(uint16_t key, uint16_t *arg0, uint16_t arg2,
 static int service_req_stat(const struct player_rec *p, struct service_type *e)
 {
   switch (e->req_kind) {
+  // 0xBCDE
   case 0: return p->rank;
+  // 0xBCF0
+  case 1: return p->unknown_5A;
+  // 0xBD01
+  case 2: return p->condition;
+  // 0xBD0A
+  case 3: return p->max_condition;
+  // 0xBD12
+  case 4: return p->attributes[e->req_value];
+  // 0xBD1D
+  case 5: return p->skills[e->req_value];   /* active */
+  // 0xBD28
+  case 6: return p->skills[16 + e->req_value];   /* passive */
+  // 0xBD33
+  case 7:
+  default:
+    return 0;
   }
-
-  return 0;
 }
 
-static bool service_apply(struct player_rec *p, void *unk, struct service_type *e)
+static bool service_apply(struct player_rec *p, struct service_type *s,
+    const struct class_rec *cls)
 {
-  printf("%s: not implemented, always false\n", __func__);
-  // TODO
-  return false;
+  uint8_t arg = s->effect_arg;
+  uint16_t cap_idx;
+  uint8_t *value;
+
+  switch (s->effect) {
+  // 0xBDBC
+  case 0: // Increase rank
+    if (p->rank >= 100)
+      return false;
+    p->rank++;
+    return true;
+
+  // 0xBDD2
+  case 1:
+    if (p->unknown_5A >= 9999999)
+      return false;
+    p->unknown_5A++;
+    return true;
+
+  // 0xBDF5
+  case 2:
+    if (p->condition >= p->max_condition)
+      return false;
+    p->condition++;
+    return true;
+
+  // 0xBE0A
+  case 3:
+    if (p->max_condition >= cls->max_condition_cap)
+      return false;
+    p->max_condition++;
+    return true;
+
+  // 0xBE21
+  case 4:
+    value = &p->attributes[arg];
+    cap_idx = s->req_value;        // Yes it's reg_value, not effect_arg (bug in original?)
+    break;
+
+  case 5:     // 0xBE3C active skills
+  case 6:     // 0xBE50: passive skills
+   value = &p->skills[(s->effect == 6 ? 16 : 0) + arg];
+   cap_idx = *(uint16_t *)&hds_res->bytes[0x3E6]; // 1000 ???
+   if (cap_idx > 40) {
+     printf("%s: cap_idx too large!! 0x%04X\n", __func__, cap_idx);
+     cap_idx = 0;
+   }
+   break;
+
+  // 0xBE5B:
+  case 7: {   /* cure an affliction bit */
+    uint8_t mask = (arg < 8) ? (1u << arg) : 0;
+    if (!(p->affliction & mask))
+      return false;
+    p->affliction &= ~mask;
+    if (arg == 7) {
+      p->relief_hours = 0;
+      p->mutations = 0;
+      p->unknown_57 = 0;
+      p->pending_mutation = 0;
+    }
+    return true;
+  }
+
+  default:
+    // TODO
+    printf("%s: not implemented, effect: %d always false\n", __func__, s->effect);
+    return false;
+  }
+
+  /* shared tail for cases 4-6 (loc_BE2D) */
+  if (cls->caps[cap_idx] <= *value)
+    return false;
+  (*value)++;
+  return true;
 }
 
 // KEH: seg000:0xBBC8
@@ -343,7 +433,6 @@ static void shop_services_menu(uint16_t arg)
 {
   bool leave = false; // var_2
   uint16_t var_1E = 0;
-  uint16_t var_10 = 0;
 
   struct npc_service *svc = service_get_by_npc(arg);
   printf("%s: Services: %s (0x%02X)\n", __func__, svc->name, svc->anim_id);
@@ -357,10 +446,7 @@ static void shop_services_menu(uint16_t arg)
     sub_B5FF(current_player);
 
     // BC5D
-    uint8_t al = current_player->unknown_48; // Profession offset string?
-    uint16_t ax = al << 7;
-
-    uint16_t profession_offset = ax;
+    struct class_rec *cls = archtype_record(current_player->unknown_48);
     // BC77
 
     int choice = ui_scroll_list_menu(svc, svc->count, &var_1E,
@@ -382,7 +468,7 @@ static void shop_services_menu(uint16_t arg)
       }
 
       if (!err) {
-        if (service_apply(current_player, NULL, e)) {
+        if (service_apply(current_player, e, cls)) {
           g_game_state.money -= e->price;
           ui_draw_party_roster(var_6, 1, 1);
           continue;

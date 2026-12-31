@@ -155,8 +155,7 @@ struct player_rec {
    */
 
   uint8_t unknown_59;  // 0x59
-  uint16_t unknown_5A; // 0x5A
-  uint16_t unknown_5C; // 0x5C
+  int32_t unknown_5A; // 0x5A (unknown, experience???)
   uint16_t unknown_5E; // 0x5E
   uint16_t unknown_60; // 0x60
 

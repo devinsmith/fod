@@ -564,7 +564,7 @@ static void draw_profession_skills()
     var_C = al;
     if (al != 0) {
       uint16_t ax = i * 0x16;
-      ax += 294;
+      ax += 0x126;
 
       snprintf(skill, sizeof(skill), "%1d %-10.10s", var_C, hds_res->bytes + ax);
       ui_region_print_str(skill, 0, var_8 + 3);

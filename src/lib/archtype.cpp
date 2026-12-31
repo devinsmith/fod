@@ -52,12 +52,13 @@ bool archtype_load(const char *filename)
   return true;
 }
 
-uint8_t *archtype_record(int profession)
+struct class_rec *archtype_record(int profession)
 {
-  return arch_offset + (profession * 128);
+  size_t off = (size_t)profession * sizeof(struct class_rec);
+  return (struct class_rec *)(arch_offset + off);
 }
 
 const char *archtype_name(int profession)
 {
-  return (const char *)arch_offset + (profession * 128);
+  return (const char *)arch_offset + (profession * sizeof(class_rec));
 }

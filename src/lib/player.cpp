@@ -65,9 +65,8 @@ uint16_t player_armor_class(const struct player_rec *player)
   if (sum == 0) {
     // 0x7DE1
     // Deal with player's profession? Does each profession have an armor class?
-    uint8_t *rec = archtype_record(player->profession);
-    uint8_t prof_val = rec[0x7A];
-    return prof_val;
+    struct class_rec *rec = archtype_record(player->profession);
+    return rec->default_armor_class;
   }
 
   return sum;
