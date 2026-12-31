@@ -23,6 +23,7 @@
 #include <cstring>
 
 #include "anim.h"
+#include "archtype.h"
 #include "cmdmenu.h"
 #include "compress.h"
 #include "fileio.h"
@@ -62,7 +63,6 @@ static uint8_t byte_D1E8;
 
 // KEH: DSEG:0xDBC6
 static uint8_t byte_DBC6;
-
 
 // KEH: DSEG: 0xDDDA
 static uint16_t word_DDDA;
@@ -197,10 +197,7 @@ static uint16_t active_profession = 0;
 static uint16_t word_35E4 = 0xFFFF;
 
 // DSEG:0x37E6
-static unsigned char *arch_bytes;
-
-// DSEG:0x3C84
-unsigned char *arch_offset;
+// Archtype data loaded via lib/archtype.
 
 // KEH DSEG:0xCFC4
 static uint16_t game_ticks = 0;
@@ -300,24 +297,9 @@ static void sub_02E5(bool saved_game)
     exit(1);
   }
 
-  // archtype
-  FILE *fp = fopen("archtype", "rb");
-  if (fp == NULL) {
-    fprintf(stderr, "Couldn't read archtype, exiting!\n");
+  if (!archtype_load("archtype")) {
     exit(1);
   }
-
-  long arch_size = file_size(fp);
-  printf("archtype %ld bytes\n", arch_size);
-
-  arch_bytes = (unsigned char *)malloc(arch_size);
-  fread(arch_bytes, 1, arch_size, fp);
-
-  fclose(fp);
-
-  uint16_t arch4 = (arch_bytes[5] << 8) | arch_bytes[4];
-  printf("arch[4] = 0x%04X\n", arch4);
-  arch_offset = arch_bytes += arch4;
 
   hds_res = resource_load(RESOURCE_HDSPCT, 0, 0);
 }
@@ -496,7 +478,7 @@ static void sub_618(int char_index, int arg2, int arg3)
     char name_prof[64];
 
     snprintf(name_prof, sizeof(name_prof), "%-16.16s - %-16.16s",
-             g_game_state.players[i].name, arch_offset + (al * 128));
+             g_game_state.players[i].name, archtype_name(al));
 
     ui_region_print_str(name_prof, 3, i);
   }
@@ -561,7 +543,7 @@ static void draw_profession_skills()
   var_8 = 0;
   var_4 = 0;
 
-  char *prof_ptr = (char *)arch_bytes + (profession << 7);
+  char *prof_ptr = (char *)archtype_record(profession);
   sub_071B(0x0033, prof_ptr);
 
   ui_region_set_active(&unknown_2E6, true);
@@ -635,10 +617,7 @@ static void sub_8F5(int char_number, int attr_num)
 
   // Display 5 professions on the left.
   for (int i = 0; i < 5; i++) {
-    ax = i;
-    ax = ax << 7; // 128 bytes long
-
-    char *prof_ptr = (char *)arch_bytes + ax;
+    char *prof_ptr = (char *)archtype_record(i);
 
     char profession[30];
     snprintf(profession, sizeof(profession), "%1d)%-13.13s", i + 1, prof_ptr);
@@ -705,10 +684,7 @@ static int choose_profession()
   for (int i = 0; i < 3; i++) {
     char profession[30];
 
-    int ax = i;
-
-    ax = ax << 7; // 128 bytes long
-    char *prof_ptr = (char *)arch_bytes + ax;
+    char *prof_ptr = (char *)archtype_record(i);
 
     // 3C84
     snprintf(profession, sizeof(profession), "%1d)%-13.13s", i + 1, prof_ptr);
@@ -720,9 +696,7 @@ static int choose_profession()
       continue;
     } else {
       // 0xACD
-      ax = i;
-      ax = ax << 7;
-      prof_ptr = (char *)arch_offset + ax + 0x180;
+      prof_ptr = (char *)archtype_record(i) + 0x180; // Use "Hood" or "Mechanic" ?
       snprintf(profession, sizeof(profession), "%1d)%-13.13s", i + 4, prof_ptr);
 
       printf("%s\n", profession);
@@ -748,7 +722,7 @@ static int choose_profession()
 // seg000:0x0B41
 static void set_con_val(uint16_t arg1, int profession)
 {
-  char *prof_ptr = (char *)arch_bytes + (profession << 7);
+  char *prof_ptr = (char *)archtype_record(profession);
 
   uint16_t val1 = (prof_ptr[0x71] << 8) | prof_ptr[0x70];
   uint16_t val2 = (prof_ptr[0x73] << 8) | prof_ptr[0x72];
@@ -766,7 +740,7 @@ static void set_con_val(uint16_t arg1, int profession)
 // seg000:0x0B86
 static void init_player(int arg1, int profession)
 {
-  const char *prof_ptr = (char *)arch_bytes + (profession << 7);
+  const char *prof_ptr = (const char *)archtype_record(profession);
 
   uint8_t al;
   // BAC
@@ -812,7 +786,7 @@ static void sub_C58(int current_char, int stat_id)
 {
   int profession = active_profession;
 
-  char *prof_ptr = (char *)arch_offset + (profession * 128);
+  char *prof_ptr = (char *)archtype_record(profession);
 
   if (stat_id < 7) {
     // C80
@@ -851,7 +825,7 @@ static void sub_0CE5(int current_char, int stat_id)
 {
   int profession = active_profession;
 
-  char *prof_ptr = (char *)arch_offset + (profession * 128);
+  char *prof_ptr = (char *)archtype_record(profession);
 
   if (stat_id < 7) {
     // DOD

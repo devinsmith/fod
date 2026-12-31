@@ -331,7 +331,7 @@ static int service_req_stat(const struct player_rec *p, struct service_type *e)
   return 0;
 }
 
-static bool service_apply(const struct player_rec *p, void *unk, struct service_type *e)
+static bool service_apply(struct player_rec *p, void *unk, struct service_type *e)
 {
   printf("%s: not implemented, always false\n", __func__);
   // TODO
@@ -353,7 +353,7 @@ static void shop_services_menu(uint16_t arg)
   // BC3F
   while (!leave) {
     ui_draw_party_roster(var_6, true, true);
-    const struct player_rec *current_player = &g_game_state.players[var_6];
+    struct player_rec *current_player = &g_game_state.players[var_6];
     sub_B5FF(current_player);
 
     // BC5D

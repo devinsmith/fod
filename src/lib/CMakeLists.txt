@@ -14,6 +14,7 @@ endif()
 # C and C++ sources are freely mixed.
 set(SOURCES
   anim.cpp anim.h
+  archtype.cpp archtype.h
   bufio.cpp bufio.h
   compress.cpp compress.h
   cmdmenu.cpp cmdmenu.h

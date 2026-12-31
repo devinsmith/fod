@@ -20,14 +20,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "archtype.h"
 #include "game.h"
 #include "item.h"
 #include "player.h"
 #include "random.h"
 #include "skill.h"
 #include "ui.h"
-
-extern unsigned char *arch_offset; // currently in main.c
 
 // KEH: seg000:0x90F6
 // Categorizes a player's condition:
@@ -66,7 +65,8 @@ uint16_t player_armor_class(const struct player_rec *player)
   if (sum == 0) {
     // 0x7DE1
     // Deal with player's profession? Does each profession have an armor class?
-    uint8_t prof_val = arch_offset[(player->profession << 7) + 0x7A];
+    uint8_t *rec = archtype_record(player->profession);
+    uint8_t prof_val = rec[0x7A];
     return prof_val;
   }
 
