@@ -464,6 +464,10 @@ static struct ammo_entry entry_084E {
   .clip_size = 40, .unknown_10 = 3, .unknown_11 = 0
 };
 
+// Possible weapons flags
+#define WPN_AMMO      0x01      /* needs loaded ammunition */
+#define WPN_FLAG_02   0x02      /* has a range even with no rounds */
+
 // KEH: DSEG 0xCFC8
 // This comes from the weapons file.
 static const struct weapon_type weapon_types[] = {
@@ -672,3 +676,55 @@ const struct weapon_type *get_weapon_type(int item_id)
   return &weapon_types[item_id];
 }
 
+// farthest band with any chance to hit
+static int max_band(const struct ammo_entry *ammo)
+{
+  // Work backwards
+  for (int i = 9; i > 0; i--) {
+    if (ammo->hit_chance[i] != 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+// band with the best chance to hit; ties go to the farther one,
+// except that the preferred band wins any tie for best
+static int best_band(const struct ammo_entry *ammo, int preferred)
+{
+  int best = 0;
+  for (int i = 1; i < 10; i++) {
+    if (ammo->hit_chance[i] >= ammo->hit_chance[best]) {
+      best = i;
+    }
+  }
+
+  if (ammo->hit_chance[preferred] == ammo->hit_chance[best]) {
+    best = preferred;
+  }
+  return best;
+}
+
+// KEH: seg001:0000 (sub_10000)
+int weapon_range(uint8_t item_id, int16_t ammo_idx,
+                 int16_t rounds, int16_t preferred, bool want_max)
+{
+  const struct item_def *item = get_item_def(item_id);
+  const struct weapon_type *wt = get_weapon_type(item->weapon_type);
+
+  const bool uses_ammo = wt->flags & WPN_AMMO;
+
+  // Weapon has no range without rounds and doesn't have any ammo and can't fire
+  // Default to a range of 1.
+  if (!(wt->flags & WPN_FLAG_02) && !(uses_ammo && rounds > 0)) {
+    return 1;
+  }
+
+  if (!uses_ammo) {
+    ammo_idx = 0;
+  }
+
+  const struct ammo_entry *ammo = wt->ammo_list_entry[ammo_idx];
+
+  return (want_max ? max_band(ammo) : best_band(ammo, preferred)) + 1;
+}

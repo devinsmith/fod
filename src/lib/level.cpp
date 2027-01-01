@@ -137,6 +137,9 @@ unsigned char *scr_decompressed = NULL;
 static unsigned char *level_map_base = NULL;
 struct level_map *level_map;
 
+// KEH: DSEG:D1DE
+static unsigned char *ptr_D1DE = NULL;
+
 // KEH: DSEG: 0xD284
 const char *level_map_file = NULL;
 unsigned char level_map_offsets[256];

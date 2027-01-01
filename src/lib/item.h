@@ -76,5 +76,7 @@ struct weapon_type {
 
 const struct item_def *get_item_def(int item_id);
 const struct weapon_type *get_weapon_type(int item_id);
+int weapon_range(uint8_t item_id, int16_t ammo_idx,
+                 int16_t rounds, int16_t preferred, bool want_max);
 
 #endif /* ITEM_H */

@@ -27,7 +27,6 @@ extern "C" {
 #endif
 
 extern unsigned char *npc_base;
-extern unsigned char *ptr_D1DE;
 extern const char *npc_names[3];
 
 void npc_move(int8_t *npc_x, int8_t *npc_y, int8_t x, int8_t y);

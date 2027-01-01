@@ -79,7 +79,8 @@ struct group_member {                // 0x16 bytes, packed.
   uint8_t  count;                    // 0x0F
   uint8_t  unknown_10[2];            // 0x10
   uint8_t  size_chance;              // 0x12
-  uint8_t  unknown_13[3];            // 0x13
+  uint8_t  weapon_id;                // 0x13
+  uint8_t  unknown_14[2];            // 0x14
 } __attribute__((packed));
 
 static_assert(sizeof(struct group_member) == 0x16, "group_member must be 0x16 bytes");

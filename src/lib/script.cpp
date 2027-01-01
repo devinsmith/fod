@@ -453,9 +453,6 @@ static void shop_services_menu(uint16_t arg)
         "Which service?\r  Service         Price",
         list_cb_print_name_value, false);
 
-    // BC97
-    printf("Choice is: %d\n", choice);
-
     if (choice >= 0 && choice <= 9) {
       // BCA1
       struct service_type *e = &svc->services[choice];

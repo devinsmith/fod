@@ -2326,13 +2326,15 @@ static int sub_103C9()
   return 1;
 }
 
+#define MAX_TARGETS 100
+
 // KEH: seg000:0x4F1A
 static int sub_4F1A(int arg0)
 {
-  uint16_t var_24 = 0;
   g_anim_count = 0;
   uint16_t var_0A = 0;
   uint16_t var_0E = 0;
+  int count = 0;
 
   g_wanted_id[var_0E] = 0xFFFF;
 
@@ -2360,21 +2362,42 @@ static int sub_4F1A(int arg0)
 
   // LOC: 50E4
   int num_creatures = level_map->creature_count;
-  //hexdump(ptr_D1DE, 32);
   for (int i = 0; i < num_creatures; i++) {
-    // Each creature is 0x66 bytes.
-    unsigned char *creature_entry = ptr_D1DE + (i * 0x66);
-    if ((creature_entry[9] & 0xF) != 0) {
-      printf("%s: unimplemented creature entry? (%d) Jump to loc_52FE\n",
-          __func__,
-          creature_entry[9]);
+    struct monster_group *mg = level_get_monster_group(i);
+
+    if (!(mg->active_mask & 0x0F) || count >= MAX_TARGETS) {
+      continue;
     }
+
+    // Look for the longest weapon range among the living members of the
+    // monster group.
+    int best = 1;
+    for (uint8_t j = 0; j < mg->member_count; j++) {
+      // See if member is active
+      if (!(mg->active_mask & (1u << j))) {
+        continue;
+      }
+
+      uint8_t weapon = mg->members[j].weapon_id;
+      if (weapon == 0xFF) {
+        // Hands or no weapon
+        continue;
+      }
+
+      int16_t r = weapon_range(weapon, 0, 0, 0, true);
+      if (r > best) {
+        best = r;
+      }
+    }
+
+    printf("%s: unimplemented creature entry? Jump to loc_52FE\n",
+          __func__);
   }
-  if (var_24 > 1) {
-    printf("%s: unimplemented (%d) 0x5317\n", __func__, var_24);
+  if (count > 1) {
+    printf("%s: unimplemented (%d) 0x5317\n", __func__, count);
   }
 
-  return var_24;
+  return count;
 }
 
 // KEH: seg000:0x5691
